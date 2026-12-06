@@ -58,10 +58,10 @@ Instead, `FlowModel.js` uses a deterministic **`eggCharge` (`0% – 100%`)** bar
 - At `100%` charge, an egg deterministically spawns into the 3-slot Nest (`Common`, `Uncommon`, `Rare`, or `Epic`).
 
 ### Hands-on-Home-Row Hatching (`Tab` + `e-g-g`)
-To keep the player's hands on the keyboard:
-1. Pressing <kbd>Tab</kbd> shifts focus from the typing stage to the first occupied Egg slot in `NestView.js`.
+To keep the player's hands on the keyboard and encourage cohesive batch-hatching sessions:
+1. Once all **3 nest slots are filled** (`3/3`), pressing <kbd>Tab</kbd> shifts focus from the typing stage to the first occupied Egg slot in `NestView.js`.
 2. Typing **`e` → `g` → `g`** physically cracks the shell in three stages (with rising acoustic fractures) and reveals the new word.
-3. Once hatched, pressing <kbd>Tab</kbd> (or hatching the final egg) returns focus straight to the typing stream and weaves the newly unlocked words into the upcoming deck.
+3. Focus automatically advances to the next egg so you can crack all 3 in one continuous rhythm; pressing <kbd>Tab</kbd> (or hatching the final egg) returns focus straight to the typing stream and weaves the newly unlocked words into the upcoming deck.
 
 ---
 
@@ -76,12 +76,16 @@ In Classic Mode, a timer expires and shows `#results-section`. In Flow Mode, typ
 
 ## 5. Advanced Training Modifiers
 
-### 👻 60fps Ghost Cursor Pacer (`StageView.js`)
+### 👻 60fps Ghost Cursor Pacer (`GhostPacerModel.js` + `StageView.js`)
 - A visual rhythm rabbit that glides across characters at your exact configured Ghost WPM (`15–150 WPM`) using `requestAnimationFrame` subpixel interpolation.
 - **Why it helps:** Instead of glancing up at a numeric WPM counter (which pulls your eyes away from the text), peripheral vision tracks the Ghost Caret right alongside your own caret.
 
-### 🕶️ Hidden Horizon (`Char` & `Words: 1–6`)
+### 🕶️ Hidden Horizon (`Word Vanish` & `Char`)
 Trains two distinct cognitive layers of touch-typing:
-1. **Character Horizon (`Char`):** Masks characters immediately around the caret with a progressive opacity curtain that tightens as your combo climbs—forcing pure finger proprioception without visual confirmation.
-2. **Word Vanish (`Words: 1–6`):** Keeps the current word and the next $N$ words visible while hiding the rest, or progressively vanishes words behind a lookahead window—training your eyes to scan 2–3 words ahead while your fingers finish the current word.
+1. **Word Vanish (`Words: 1–6`, Default):** Progressively vanishes the active word and up to `5` upcoming words as your clean word streak climbs—training your eyes to scan ahead while your fingers finish the current word.
+2. **Character Horizon (`Char`):** Masks characters immediately around the caret with a progressive opacity curtain that tightens as your combo climbs—forcing pure finger proprioception without visual confirmation.
 - **Safety Brake:** Any typo immediately lifts the blindfold mask so you can orient yourself and recover without frustration.
+
+### 🎛️ Word Difficulty, Punctuation & Capital Letters (`WordsModel.js`)
+- **Word Difficulty (Classic Mode):** Switch between `Easy` (Top 200 short, high-frequency words ≤6 chars), `Normal` (balanced 1,000-word distribution), and `Hard` (longer, higher-friction words).
+- **Punctuation & Capital Letters:** Independent toggles that inject natural punctuation (omitting `;` so `;;` remains dedicated to Flow Recap) and capitalization across both modes. Active modifiers are snapshotted when a run starts and rendered as badges on results and history rows.

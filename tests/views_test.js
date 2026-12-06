@@ -894,6 +894,83 @@ it('Lexicon search: partial word queries do not flood results with ??? cards, an
   assert.strictEqual(tel.bestWpm, 55, 'bestWpm of 0 should fall back to the observed pace');
 });
 
+it('ModalView isolates Trophy, Armory, and Lexicon filter buttons that share .trophy-filter-btn styling', () => {
+  const dom = new JSDOM(`
+    <div id="stats-modal">
+      <div id="armory-filters">
+        <button class="trophy-filter-btn armory-filter-btn active" data-filter="all">All</button>
+        <button class="trophy-filter-btn armory-filter-btn" data-filter="theme">Themes</button>
+      </div>
+      <div class="armory-section" data-armory-section="theme"></div>
+      <div class="armory-section" data-armory-section="sound"></div>
+      <div id="trophy-filters">
+        <button class="trophy-filter-btn active" data-filter="all">All</button>
+        <button class="trophy-filter-btn" data-filter="speed">Speed</button>
+      </div>
+      <div id="lexicon-rarity-filters">
+        <button class="trophy-filter-btn lexicon-rarity-btn active" data-rarity="all">All</button>
+        <button class="trophy-filter-btn lexicon-rarity-btn" data-rarity="EPIC">Epic</button>
+      </div>
+      <div id="lexicon-mastery-filters">
+        <button class="trophy-filter-btn lexicon-mastery-btn active" data-mastery="all">All</button>
+        <button class="trophy-filter-btn lexicon-mastery-btn" data-mastery="mastered">Mastered</button>
+      </div>
+      <div id="deck-words-scroll"></div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  const modal = new ModalView({
+    statsModal: doc.getElementById('stats-modal'),
+    deckWordsScroll: doc.getElementById('deck-words-scroll')
+  });
+  modal.bindEvents({});
+
+  // Click Lexicon Rarity EPIC button -> must not clear active state on Trophy, Armory, or Mastery filters
+  const epicBtn = doc.querySelector('.lexicon-rarity-btn[data-rarity="EPIC"]');
+  epicBtn.click();
+  assert.ok(epicBtn.classList.contains('active'));
+  assert.ok(doc.querySelector('#trophy-filters .trophy-filter-btn[data-filter="all"]').classList.contains('active'));
+  assert.ok(doc.querySelector('#armory-filters .armory-filter-btn[data-filter="all"]').classList.contains('active'));
+  assert.ok(doc.querySelector('#lexicon-mastery-filters .lexicon-mastery-btn[data-mastery="all"]').classList.contains('active'));
+
+  // Click Trophy Speed button -> must not clear active state on Lexicon Rarity or Armory filters
+  const speedBtn = doc.querySelector('#trophy-filters .trophy-filter-btn[data-filter="speed"]');
+  speedBtn.click();
+  assert.ok(speedBtn.classList.contains('active'));
+  assert.strictEqual(modal.currentTrophyFilter, 'speed');
+  assert.ok(epicBtn.classList.contains('active'), 'Trophy click must not deactivate Lexicon Rarity filter');
+  assert.ok(doc.querySelector('#armory-filters .armory-filter-btn[data-filter="all"]').classList.contains('active'), 'Trophy click must not deactivate Armory filter');
+
+  // Click Armory Themes button -> must not clear active state on Trophy Speed filter
+  const themeBtn = doc.querySelector('#armory-filters .armory-filter-btn[data-filter="theme"]');
+  themeBtn.click();
+  assert.ok(themeBtn.classList.contains('active'));
+  assert.ok(speedBtn.classList.contains('active'), 'Armory click must not deactivate Trophy filter');
+});
+
+it('ModalView escapes HTML special characters in history rows and Lexicon entries', () => {
+  const dom = new JSDOM(`
+    <div id="stats-modal">
+      <table><tbody id="stats-history-tbody"></tbody></table>
+      <div id="deck-words-scroll"></div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  const modal = new ModalView({
+    statsModal: doc.getElementById('stats-modal'),
+    classicHistoryTbody: doc.getElementById('stats-history-tbody'),
+    deckWordsScroll: doc.getElementById('deck-words-scroll')
+  });
+
+  modal.renderClassicStats({
+    personalBests: {},
+    recentHistory: [{ date: '<img src=x onerror=alert(1)>', duration: 30, wpm: 80, rawWpm: 82, accuracy: 99 }]
+  });
+  const tbody = doc.getElementById('stats-history-tbody');
+  assert.strictEqual(tbody.querySelector('img'), null, 'Injected HTML tag must not render as an element');
+  assert.ok(tbody.textContent.includes('<img src=x onerror=alert(1)>'), 'Escaped text should preserve literal string');
+});
+
 // 5. ChartView Tests
 console.log('\n--- 5. ChartView ---');
 

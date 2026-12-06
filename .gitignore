@@ -15,3 +15,8 @@ Thumbs.db
 # Build scratch
 *.tmp
 scratch/
+
+# Dev-only test dependencies
+node_modules/
+npm-debug.log*
+

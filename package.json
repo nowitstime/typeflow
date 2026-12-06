@@ -1,0 +1,15 @@
+{
+  "name": "typeflow",
+  "version": "4.2.0",
+  "private": true,
+  "description": "Zero-dependency single-file OLED kinetic typing trainer & incremental Flow-State RPG (dev-only test runner config)",
+  "scripts": {
+    "build": "python3 build.py",
+    "build:check": "python3 build.py --check",
+    "test": "node scripts/run_tests.js",
+    "check": "npm run build:check && npm test"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
+  }
+}

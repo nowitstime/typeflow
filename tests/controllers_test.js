@@ -1347,7 +1347,16 @@ it('Mod badges reflect the mods a run was started with, not the mods active when
   controller.toggleHiddenMode();
   controller.endClassicTest();
   assert.strictEqual(controller.activeClassicRecapRun.mods.hidden, false);
+  const counters = storageService.getAchievementCounters();
+  assert.strictEqual(counters.testsHiddenMode || 0, 0, 'Toggling Hidden on mid-test must not award Hidden achievement credit');
   controller.toggleHiddenMode();
+
+  // resetTest must cancel any pending hatchExitTimeout so a delayed exitHatchMode cannot fire later
+  controller.hatchExitTimeout = setTimeout(() => {
+    throw new Error('Stale hatchExitTimeout should have been cancelled by resetTest()');
+  }, 60000);
+  controller.resetTest();
+  assert.strictEqual(controller.hatchExitTimeout, null, 'resetTest should clear hatchExitTimeout');
   controller.destroy();
 });
 

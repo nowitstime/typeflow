@@ -10,14 +10,17 @@ This page explains how TypeFlow structures its **1,000-word Grand Lexicon** (`sr
 
 All 1,000 words in `RAW_WORDS` (`src/models/WordsModel.js`) are ordered from Rank 1 (`"the"`) to Rank 1,000 (`"my"`) by a hybrid of **real-world English frequency** and **biomechanical typability**.
 
-They are divided into an **Asymmetric Rarity Pyramid**:
+They are divided into a **5-Tier Asymmetric Rarity Pyramid** (`CONSTANTS.RARITY_TIERS` in `src/core/Constants.js`):
 
-| Tier | Word Ranks | Count | Classic Mode Spawn Weight | Characteristics |
+| Progression Tier | Word Ranks | Count | Base XP | Characteristics |
 | :--- | :--- | :--- | :--- | :--- |
-| **Common** | `1 – 100` | 100 words | `58%` | High-frequency connectors & core vocabulary (*the, their, world, work*). |
-| **Uncommon** | `101 – 350` | 250 words | `26%` | Everyday conversational verbs and nouns (*system, city,story, social*). |
-| **Rare** | `351 – 700` | 350 words | `12%` | Longer multi-syllable words and complex suffixes (*government, information, challenge*). |
-| **Epic** | `701 – 1,000` | 300 words | `4%` | High-complexity or awkward finger-transition words (*organization, administration, environment*). |
+| **Starter** | `1 – 40` | 40 words | `8 XP` | Smooth, high-frequency connectors & foundational rhythm words (*the, of, and, to*). |
+| **Common** | `41 – 300` | 260 words | `15 XP` | Core everyday vocabulary (*their, world, work, system*). |
+| **Uncommon** | `301 – 600` | 300 words | `35 XP` | Conversational verbs, nouns, and rolling multi-syllable words (*story, social, service*). |
+| **Rare** | `601 – 850` | 250 words | `80 XP` | Longer words and complex suffix curls (*government, information, challenge*). |
+| **Epic** | `851 – 1,000` | 150 words | `180 XP` | Polysyllabic or awkward finger-transition words (*organization, administration, environment*). |
+
+> **Classic Mode Sampling Bands (`WordsModel.js`):** In Classic Normal mode, macro spawn weights are distributed across 4 frequency bands—Ranks `1–100` (`58%`), `101–350` (`26%`), `351–700` (`12%`), and `701–1,000` (`4%`)—before applying the typability length multiplier below. (`Easy` restricts sampling to short words in the top 200; `Hard` shifts weight toward longer, higher-rank words.)
 
 ### Why Typability Length Multipliers Exist (`getClassicTypabilityMultiplier`)
 If a typing test samples purely by raw English frequency, ~40% of your test consists of 2- and 3-letter words (*of, to, in, it, is, be*). That turns typing into jerky spacebar hammering rather than fluid finger rolling.

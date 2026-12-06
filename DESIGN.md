@@ -197,17 +197,18 @@ $$\text{weight} = \max\left(0.3, \, 1.0 + \text{curiosity} + ((\text{errorWeight
 
 ### 5.1 Architecture & Ergonomics
 The egg hatchery is embedded directly into the active typing gauge (`#flow-gauge`), completely eliminating modal dialogs and mouse navigation:
-- **Hard Inventory Cap:** Exactly 3 nest slots (`[ 0 ] [ 1 ] [ 2 ]`). Once full, egg rolls are paused until a slot is cracked.
-- **Mastery-Gated Drop Rate:**
-  - Below $100\%$ Momentum: **$0.0\%$ chance**.
-  - At $100\%+$ Momentum with $\ge 3$ clean words: scales from **$0.5\%$ up to $3.5\%$ max** ($+0.1\%$ per clean word, averaging 1 egg discovery every 35–45 clean words).
-  - Level-Up Bonus: Guaranteed bonus egg upon reaching each new player level.
+- **Hard Inventory Cap:** Exactly 3 nest slots (`[ 0 ] [ 1 ] [ 2 ]`). Once full, incubation pauses until the nest is hatched.
+- **Deterministic Egg Incubation (`eggCharge` $0\text{--}100\%$):**
+  - Clean on-pace words while at $\ge 100\%$ Momentum add deterministic charge (`+12%` base, with streak surges for `5+`, `10+`, `15+` clean words and Apex/velocity bonuses).
+  - Reaching `100%` charge deterministically spawns an egg into the next open nest slot (`Common`, `Uncommon`, `Rare`, or `Epic`) and resets `eggCharge` to `0%`.
+  - Level-Up Bonus: Guaranteed bonus egg upon reaching each new player level when a slot is open.
+- **3-Egg Batch Hatching Gate:** Hatch Mode unlocks once all **3 nest slots are filled** (`basket.length >= 3`), preventing premature single-egg interruptions and encouraging rhythmic 3-egg cracking sessions.
 
 ### 5.2 Hatching State Machine & Interaction
 ```mermaid
 stateDiagram-v2
     [*] --> StageTyping : Active Typing
-    StageTyping --> NestActive : Press Tab (if eggs > 0)
+    StageTyping --> NestActive : Press Tab (when 3/3 eggs ready)
     
     state NestActive {
         [*] --> SlotFocused : Focus First Unhatched Slot
@@ -225,13 +226,13 @@ stateDiagram-v2
     ClearSlots --> StageTyping : Slots revert to [ · ]
 ```
 
-1. **Focus Nest:** Pressing <kbd>Tab</kbd> shifts active typing focus from the text board to the first unhatched slot in the nest.
+1. **Focus Nest:** Once the 3-slot nest is full (`3/3`), pressing <kbd>Tab</kbd> (or clicking an occupied slot) shifts active typing focus from the text board to the first unhatched slot in the nest.
 2. **Crack Sequence:** The user types `e` $\rightarrow$ `g` $\rightarrow$ `g`:
    - `e`: Slot wobbles gently (`wobble-1`) and triggers crack tone.
    - `eg`: Slot fractures violently (`wobble-2`) with deeper pitch.
    - `egg`: Egg shatters with an ascending arpeggio fanfare; word is unlocked in storage and displays in the slot as `✨ [word]`.
 3. **Multi-Egg Persistence:** After hatching an egg, the player **remains on the nest**! Focus automatically glides to the next egg slot, allowing the player to crack all 3 eggs in one continuous rhythm.
-4. **Instant Deck Refresh:** When exiting hatch mode (either by cracking all eggs or pressing <kbd>Tab</kbd>), `generateWords()` is called immediately to refresh the stage text, instantly weaving the new vocabulary into the stream.
+4. **Instant Deck Refresh:** When exiting hatch mode (either by cracking all eggs or pressing <kbd>Tab</kbd>), the stage resets and weaves newly hatched words into the stream via `[Familiar Anchor, New Word, Familiar Anchor]` sandwiches.
 5. **Fluid Slot Cleanup:** Revealed words remain visible in their nest slots until the user completes their first word on the board, at which point the slots smoothly clear back to `[ · ]`.
 
 ---
@@ -249,7 +250,7 @@ Classic mode runs standard timed benchmarks (15s, 30s, 60s) with advanced teleme
 - **Rolling 3-Second Pace:** Mint teal curve showing cadence spikes and dips.
 - **Raw Keystroke Pace:** Muted dashed line.
 - **Fixed vs. Unfixed Error Dots:** Emerald markers `#34d399` indicate errors caught and fixed; red markers `#f87171` indicate unfixed mistakes.
-- **Interactive Inspection:** Full hover and touch tooltip displaying precise second-by-second performance.
+- **Interactive Inspection:** Full hover and touch tooltip displaying precise second-by-second performance, plus clickable rows in the Records history table to re-inspect past runs.
 
 ### 6.3 Classic Mode Typability & Cadence Distribution
 To ensure Classic mode feels exceptionally smooth rather than choppy or staccato:
@@ -258,26 +259,27 @@ To ensure Classic mode feels exceptionally smooth rather than choppy or staccato
   - $3$ letters: $0.80\times$ (moderates short connectors)
   - $4$–$6$ letters: $1.20\times$ (golden typing zone for rolling rhythm and sustained cadence)
   - $7$ letters: $1.00\times$, $8$ letters: $0.85\times$, $9+$ letters: $0.70\times$
-- **Rhythm Composition:** 4–6 letter words represent $\approx 78\%$ of the generated text stream, with 2-letter words lowered to $\approx 1.5\%$.
+- **Word Difficulty & Text Modifiers:** Classic Mode supports `Easy` (Top 200 short/common words ≤6 chars), `Normal` (default 1,000-word balanced curve), and `Hard` (complex/longer words), plus cross-mode `Punctuation` and `Capital Letters` modifiers snapshotted at run start.
+- **Rhythm Composition:** 4–6 letter words represent $\approx 78\%$ of the Normal generated text stream, with 2-letter words lowered to $\approx 1.5\%$.
 - **Anti-Clumping Buffer:** Sliding buffer of 20 words strictly prevents consecutive duplicate words and clustering.
 
 ### 6.4 Global Keyboard Shortcuts
 | Key Combo | Context | Action |
 | :--- | :--- | :--- |
-| <kbd>Tab</kbd> | Nest has eggs | Enters Hatch Mode (focuses active egg) |
+| <kbd>Tab</kbd> | Flow Mode (3/3 eggs in nest) | Enters Hatch Mode (focuses active egg) |
 | <kbd>Tab</kbd> | Inside Hatch Mode | Exits Hatch Mode, refreshes text, returns to typing |
-| <kbd>Tab</kbd> | Nest empty / Classic | Restarts session (`resetTest`) |
+| <kbd>Tab</kbd> | Nest < 3 eggs / Classic | Restarts session (`resetTest`) |
 | <kbd>Tab</kbd> + <kbd>Enter</kbd> | Anywhere | Immediate test restart |
-| <kbd>Esc</kbd> | Inside Hatch Mode | Closes Hatch Mode back to typing |
-| <kbd>Esc</kbd> | Inside Stats Modal | Closes Stats Modal back to typing |
+| <kbd>;</kbd><kbd>;</kbd> | Flow Mode | Toggles Flow State Performance Recap & Timeline Graph |
+| <kbd>Esc</kbd> | Mods / Hatch / Drawer / Recap | Closes active popover, word inspector, drawer, or recap |
 | <kbd>Esc</kbd> | Normal typing | Restarts session (`resetTest`) |
 | <kbd>Space</kbd> | Normal typing | Submits active word & advances |
-| <kbd>Backspace</kbd> | Normal typing | Erases character or backs into previous errored word |
+| <kbd>Backspace</kbd> | Normal typing | Erases character or backs into previous word |
 
-### 6.4 Mode Persistence & Startup Lifecycle Synchronization
+### 6.5 Mode Persistence & Startup Lifecycle Synchronization
 To eliminate desynchronization glitches between HTML markup and the runtime engine upon cold starts and page reloads:
-1. **Persistent Mode Key:** Active mode (`flow` or `classic`) is persistently stored in `localStorage` under `typeflow_active_mode` via `StorageManager.getActiveMode()` and `StorageManager.setActiveMode(mode)`.
-2. **Dynamic Tab Synchronization:** `resetTest()` unconditionally synchronizes `tabClassic` and `tabFlow` `.active` classes alongside stage widgets (`flowGauge`, `flowTargetPill`, `timer`, `levelHudCard`), ensuring visual tabs and internal engine state are in 100% lockstep on every render.
+1. **Persistent Mode Key:** Active mode (`flow` or `classic`) is persistently stored in `localStorage` under `typeflow_active_mode` via `StorageService.getActiveMode()` and `StorageService.setActiveMode(mode)`.
+2. **Dynamic Tab Synchronization:** `resetTest()` and `init()` unconditionally synchronize `tabClassic` and `tabFlow` `.active` classes alongside stage widgets (`flowGauge`, `flowTargetPill`, `timer`, `levelHudCard`), ensuring visual tabs and internal engine state are in 100% lockstep on every render.
 3. **Unblocked Focus Overlay Lifecycle:** The dark blur overlay (`focusOverlay`) is dismissed upon every test reset and input focus request. The input blur handler is strictly gated to active running tests (`isTestActive && !isTestFinished`), preventing idle page reloads or cold starts from trapping the player under a dark blurred veil before they begin typing.
 4. **Font & Subresource Alignment:** Layout and caret positions listen for `document.fonts.ready` and `window.load` to deterministically re-align caret geometry after asynchronous web font hydration.
 
@@ -286,7 +288,7 @@ To eliminate desynchronization glitches between HTML markup and the runtime engi
 ## 7. Web Audio Sound Synthesis
 
 TypeFlow uses pure Web Audio API synthesis without external `.mp3` or `.wav` sound files:
-- **Keystroke Click:** High-frequency filtered sine pulse (480 Hz base, decaying in 35ms).
+- **Keystroke Click:** High-frequency filtered sine pulse (480 Hz base, decaying in 35ms), across 5 switch sound profiles (`Box Blue`, `Gateron Ink`, `Tactile Brown`, `Zen Water Droplet`, `Vintage Striker`).
 - **Melodic Streak Pitching:** Keystroke frequencies scale up musical semitones with flow streak:
   $$f = f_{\text{base}} \times 2^{\frac{\min(18, \text{streak})}{12}}$$
 - **Fracture Wobble:** Low-pitch triangle wave (240 Hz ramping exponentially down to 80 Hz in 80ms).
@@ -299,10 +301,15 @@ TypeFlow uses pure Web Audio API synthesis without external `.mp3` or `.wav` sou
 ## 8. File Structure & Bundling Architecture
 
 ```
-lively-nobel/
+typeflow/
 ├── index.html                        # Standalone distribution bundle (generated by build.py)
 ├── style.css                         # OLED CSS styling, themes, animations, & tactical layout
-├── build.py                          # Zero-dependency bundler (combines src/template.html + style.css + src/**/*.js)
+├── build.py                          # Zero-dependency bundler (`--check` verifies bundle freshness)
+├── package.json                      # Dev-only test configuration (pins jsdom; zero runtime deps)
+├── .github/workflows/ci.yml          # Automated CI running bundle check, syntax check & 11 test suites
+├── scripts/
+│   ├── score_words.py                # Offline biomechanical lexicon analyzer & rank generator
+│   └── run_tests.js                  # Cross-platform Node.js runner for all tests/*_test.js suites
 ├── src/
 │   ├── template.html                 # Master HTML layout template with CSS/JS injection markers
 │   ├── bootstrap.js                  # Application composition root & lifecycle initializer
@@ -311,9 +318,9 @@ lively-nobel/
 │   │   └── EventEmitter.js           # Lightweight pub/sub base class for Observable models
 │   ├── models/
 │   │   ├── BigramLedger.js           # Character transition error & latency telemetry
-│   │   ├── WordsModel.js             # Ranked 1,000 dictionary, tiers, motor buckets, & SRS generator
-│   │   ├── FlowModel.js              # Flow multiplier, Cushion Buffer, & dynamic speed gate math
-│   │   ├── SessionModel.js           # Active typing session state, accuracy, & WPM timeline
+│   │   ├── WordsModel.js             # Ranked 1,000 dictionary, tiers, motor buckets, mods, & SRS generator
+│   │   ├── FlowModel.js              # Flow multiplier, Cushion Buffer, eggCharge, & dynamic speed gate math
+│   │   ├── SessionModel.js           # Active typing session state, accuracy, & WPM/Flow timeline
 │   │   ├── EggNestModel.js           # 3-slot egg incubation, cracking, & word unlocking state
 │   │   ├── GhostPacerModel.js        # Headless Ghost Cursor Pacer state, cumulative char mapping, & speed clamping
 │   │   ├── AchievementsModel.js      # 35-trophy registry, predicate evaluators, & unlock queries
@@ -323,15 +330,17 @@ lively-nobel/
 │   │   └── AudioService.js           # Procedural Web Audio synthesizer & multi-switch sound profiles
 │   ├── views/
 │   │   ├── StageView.js              # Words viewport, caret/ghost positioning, & Hidden Horizon DOM updates
-│   │   ├── NestView.js               # 3-slot Egg Nest & incubation progress rendering
+│   │   ├── NestView.js               # 3-slot Egg Nest, incubation progress, & Flow Recap pill rendering
 │   │   ├── HUDView.js                # Header capsule, Mods popover, Flow gauge, & Zen Focus dimmer
 │   │   ├── ChartView.js              # HTML5 Canvas WPM timeline chart & interactive hover tooltip
-│   │   └── ModalView.js              # Slide-out Command Drawer (Profile, Armory, Trophies, Records, Motor, Config)
+│   │   └── ModalView.js              # 7-tab Command Drawer (Profile, Armory, Trophies, Records, Lexicon, Motor, Config)
 │   └── controllers/
 │       ├── KeyboardController.js     # Hardware keystroke normalization, shortcuts (`Tab`, `Esc`, `;;`), & mobile input
 │       └── GameController.js         # Central coordinator binding models, views, services, & animation loops
-├── tests/                            # Headless Node.js + JSDOM unit & integration test suites
+├── tests/                            # 11 headless Node.js + JSDOM unit & integration test suites
+├── wiki/                             # Multi-page technical & design encyclopedia
 ├── README.md                         # User-facing manual and feature overview
+├── ROADMAP.md                        # Single source of truth for upcoming features & shipped milestones
 └── DESIGN.md                         # This architectural design and specifications document
 ```
 
@@ -342,12 +351,4 @@ Android WebViews and local browser tabs loading via `file://` or `content://` UR
 
 ## 9. Future Roadmap & Design Backlog
 
-### Phase 1: High Priority (Polish & Gameplay Feel)
-- [ ] **Rhythm Surge / Speed Trial Mode:** Special 30-second speed burst events triggered at high levels to test maximum burst typing.
-- [ ] **Soundfont Profiles:** Optional mechanical switch sound presets (e.g. *Thocky Topre*, *Clicky Blue*, *Soft Marimba*).
-- [ ] **Motor Mastery Quests:** Explicit challenges (e.g., *"Hatch 5 Alternating words"*, *"Reach 60 WPM on Suffix Curls"*).
-
-### Phase 2: Medium Priority (Customization & Themes)
-- [ ] **Cosmetic Color Themes:** Alternative high-contrast themes (*Void Amber*, *Neon Cyberpunk*, *Matrix Phosphor*).
-- [ ] **Custom Vocabulary Packs:** Ability to upload custom text or code syntax (JavaScript, Python keywords) into the SRS engine.
-- [ ] **Offline Export/Import:** JSON save state export and import to sync progression across multiple devices.
+See [**`ROADMAP.md`**](./ROADMAP.md) for the single source of truth tracking upcoming priorities (Bigram Diagnostics, Save Export/Import, Audio Volume & Reduced Motion, Initial WPM Calibration, Sudden Death Mode, Sentence Mode, Pathways, Programming Mode, and UGC) alongside all shipped release milestones.

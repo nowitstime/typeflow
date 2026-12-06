@@ -34,12 +34,9 @@ def clean_js(js):
     return "\n".join(out_lines)
 
 
-def build():
-    print("[TypeFlow] Starting build with Observable MVC modules...")
-
+def generate_bundle():
     css_path = os.path.join(BASE_DIR, "style.css")
     template_path = os.path.join(BASE_DIR, "src", "template.html")
-    output_path = os.path.join(BASE_DIR, "index.html")
 
     for req_path in (css_path, template_path):
         if not os.path.exists(req_path):
@@ -94,8 +91,27 @@ def build():
         .replace("/* __TYPEFLOW_JS__ */", bundled_js)
     )
     cleaned_html_lines = [l for l in populated_html.splitlines() if l.strip()]
-    final_output = "\n".join(cleaned_html_lines) + "\n"
+    return "\n".join(cleaned_html_lines) + "\n"
 
+
+def build(check_only=False):
+    output_path = os.path.join(BASE_DIR, "index.html")
+    final_output = generate_bundle()
+
+    if check_only:
+        if not os.path.exists(output_path):
+            print("Error: index.html does not exist. Run `python3 build.py`.")
+            sys.exit(1)
+        with open(output_path, "r", encoding="utf-8") as f:
+            existing = f.read()
+        if existing != final_output:
+            print("Error: index.html is out of sync with src/ or style.css. Run `python3 build.py` and commit the updated bundle.")
+            sys.exit(1)
+        size_kb = os.path.getsize(output_path) / 1024
+        print(f"[TypeFlow] Bundle check passed! index.html is up to date ({size_kb:.1f} KB).")
+        return
+
+    print("[TypeFlow] Starting build with Observable MVC modules...")
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(final_output)
 
@@ -104,4 +120,5 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    build(check_only="--check" in sys.argv[1:])
+

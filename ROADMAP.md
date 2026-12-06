@@ -1,7 +1,7 @@
 # TypeFlow — Future Development & Feature Roadmap
 
 ## Core Design Constraint
-Every feature in this roadmap must preserve TypeFlow's core identity: **zero-dependency, single-file portability (~290 KB), and instant-load immediacy**. Any new mechanic, visual indicator, or onboarding cue must be lightweight, avoid intrusive modal pop-ups during active gameplay, and minimize HUD clutter.
+Every feature in this roadmap must preserve TypeFlow's core identity: **zero-dependency, single-file portability (~540 KB unminified, soft ceiling <650 KB), and instant-load immediacy**. Any new mechanic, visual indicator, or onboarding cue must be lightweight, avoid intrusive modal pop-ups during active gameplay, and minimize HUD clutter.
 
 ---
 
@@ -42,9 +42,9 @@ A comprehensive, lightweight milestone trophy system rewarding speed, flow endur
   - *Echoes in the Dark:* Reach a 50+ combo streak in Character Horizon mode.
 
 ### 2.2 Visual Presentation & Storage
-- **Trophy Shelf inside Stats Modal:** Dedicated "Badges" gallery tab inside the Stats modal displaying unlocked glassmorphism medals and progress bars for locked achievements.
+- **Trophy Shelf inside Stats Modal:** Dedicated "Trophies" gallery tab inside the Command Drawer displaying unlocked glassmorphism medals and progress bars for locked achievements.
 - **Micro-Toast Celebration:** Non-blocking floating celebration pill (`✨ Achievement Unlocked: Zen Master!`) that appears in the top viewport without stealing focus.
-- **Compact Persistence:** Bitfield or string array in `StorageService` (`save.achievements = ['first_flow', ...]`) with zero runtime overhead.
+- **Compact Persistence:** Compact unlock map in `StorageService` (`save.achievements`) with zero runtime overhead.
 
 ---
 
@@ -52,36 +52,19 @@ A comprehensive, lightweight milestone trophy system rewarding speed, flow endur
 Reward leveling up and vocabulary expansion with aesthetic customizations that let players personalize their typing experience.
 
 ### 3.1 Unlockable OLED Themes & Palettes
-- **Level-Gated Themes:**
-  - *Lv. 1 (Default):* OLED Cyan (Deep pitch black with electric cyan and amber accents).
-  - *Lv. 5 (Sakura Stream):* Soft midnight charcoal, pastel blossom pink, and lavender accents.
-  - *Lv. 10 (Cyberpunk Neon):* High-contrast purple haze with radioactive green and hot magenta.
-  - *Lv. 15 (Solarized Terminal):* Classic hacker monochrome amber/green phosphor CRT aesthetic.
-  - *Lv. 25 (Nord Frost):* Glacial blues, polar white text, and frosted aurora accents.
-  - *Lv. 50 (Obsidian Gold):* Sovereign dark gold, champagne luminescence, and warm amber aura.
-- **Instant Palette Switching:** Integrated palette selector inside Settings / Stats modal that updates CSS custom properties (`--main-color`, `--sub-color`, `--bg-color`) instantly.
+- **Level-Gated Themes (6):** Electric Sky (OLED Cyan), Sakura Stream, Phosphor Terminal, Cyberpunk Neon, Nord Frost, and Sovereign Gold.
+- **Instant Palette Switching:** Integrated palette selector inside the Armory tab that updates CSS custom properties (`--main-color`, `--sub-color`, `--bg-color`) instantly.
 
 ### 3.2 Caret Styles & Custom FX
-- **Selectable Caret Geometry:**
-  - *Line (Default):* Clean 3px vertical bar with subpixel tracking.
-  - *Block / Terminal:* Semi-transparent retro terminal box cursor.
-  - *Underline:* Sleek bottom-accent border runner.
-  - *Pulse Capsule:* Rounded pill caret that pulses subtly with typing rhythm.
-- **Caret Trails & VFX:**
-  - *Comet Trail:* Gentle particle tail fading behind the caret during rapid horizontal jumps.
-  - *Rainbow Barber-Pole (Apex Unlock):* Unlock the dynamic 100% flow rainbow spiral as a permanent selectable style.
+- **Selectable Caret Geometry (5):** Precision Bar (Line), Low-Profile Runner (Underline), Retro Terminal Block, Pulse Capsule, and Permanent Prism.
+- **Caret FX Modifiers (6):** Prismatic Rainbow, Theme Overdrive, Solar Flare, Holo Glitch, Ethereal Frost, and Plasma Arc.
 
-### 3.3 Mechanical Sound Packs
-- **Switch Sound Profiles (Web Audio API Synthesized):**
-  - *Default Box Blue:* Crisp, clicky mechanical switch clicks.
-  - *Thoccy Linear (Gateron Ink / Oil King):* Deep, bassy, muted acoustic thocs.
-  - *Tactile Brown:* Rounded, subtle tactile bump clicks.
-  - *Typewriter Bell:* Retro typewriter striker impact with subtle carriage return bell on word 20.
-  - *Bubble / Droplet:* Organic water droplet micro-clicks for a soothing, zen acoustic atmosphere.
+### 3.3 Mechanical Sound Packs (5)
+- **Switch Sound Profiles (Web Audio API Synthesized):** Box Blue (Clicky), Gateron Ink (Thoccy), Tactile Brown, Zen Water Droplet, and Vintage Striker (Typewriter Bell).
 
 ### 3.4 Cosmetic Wardrobe / Armory UI
-- **Unified Customization Drawer:** Clean tab or modal section showcasing unlocked themes, carets, sounds, and egg nests with live preview cards.
-- **Progress Badges:** Locked items display clear criteria (e.g. `Unlocks at Lv. 20` or `Earn by typing 100 WPM in Flow`).
+- **Unified Customization Drawer:** Dedicated Armory tab with an **Active 6-Slot Loadout Bar**, per-category unlock counters, category filters, and live preview cards (enhanced in v4.2).
+- **Progress Badges:** Locked items display clear criteria (e.g. level or achievement requirements).
 
 ---
 
@@ -97,9 +80,8 @@ Elevate TypeFlow's game feel with responsive micro-animations, typography finess
 - **Clean Word Spacebar Ripple:** Gentle, fleeting expansion wave radiating from the submitted word upon clean spacebar completion.
 - **Level-Up Radial Shimmer:** Celebratory golden edge sweep across the viewport boundary upon reaching a new rank/level milestone.
 
-### 4.3 Active Typing Focus Dimmer
-- **Zen Focus State:** Fade peripheral chrome (header navigation, mode tabs, stats bar, and footer) to low opacity (~20%) while actively typing.
-- **Instant Wake:** Restore full brightness instantly upon backspacing, pausing for $\ge 1.5\text{s}$, or moving the mouse.
+### 4.3 Active Typing Focus Dimmer (Shipped in v4.2)
+- **Zen Focus State:** Dims peripheral chrome (`#app.zen-active`) while actively typing and restores full brightness automatically after 1s of inactivity, pressing <kbd>Esc</kbd>, or sustained mouse movement (with a wind-up distance/time threshold so accidental desk bumps don't break focus).
 
 ### 4.4 Typography & Font Selection
 - **Monospace Font Switcher:** Option to toggle between curated programming fonts via `localStorage` (JetBrains Mono, Fira Code, Roboto Mono, Share Tech Mono).
@@ -121,20 +103,19 @@ New playtesters need seamless onboarding without intrusive tutorial pop-ups.
 ## 6. Training Modifiers & Motor Diagnostics
 
 ### 6.1 Bigram Diagnostic View & Motor Heatmap
-- **Surface Bigram Ledger in Stats:** Expose player's top 5 weakest and top 5 strongest bigrams from `BigramLedger`.
+- **Surface Bigram Ledger in Stats:** Expose player's top 5 weakest and top 5 strongest bigrams from `BigramLedger` inside the Motor tab (per-word bigram chips already appear in the Lexicon Word Inspector).
 - **Motor Pattern Recommendations:** Suggest targeted practice words or confidence drills based on specific weak transitions (e.g., `th`, `ou`, `er`).
 
 ### 6.2 Dynamic Deck Difficulty & Typability Friction Score (Future)
 - **Active Deck Complexity Index:** Compute a composite difficulty score for the player's currently unlocked deck based on average word length, tier distribution (Starter vs. Rare/Epic), motor pattern weights (`REACH_PINKY`, `DOUBLE_BOUNCE`), and personal bigram friction.
 - **Run-Specific Stream Difficulty:** Record the exact typability difficulty rating of the words that actually spawned on screen during a Flow Run or Classic Test so players can compare WPM performance normalized against stream complexity.
 
-### 6.3 Verified Modifier Badging & Pure Hidden Scores (Classic & Flow Modes)
-- **Session Integrity Tripwire:** Track `verifiedHidden` across both Classic and Flow Mode sessions. The modifier mark is only awarded if Hidden Horizon remained active continuously from the very first keystroke through test completion without ever being toggled off mid-run.
-- **Modifier Badges on Scorecards & History:**
-  - *Results Card:* Prominent `[🕶️ HIDDEN]` modifier badge with configuration subtitle (`Word Vanish • 2 Words` or `Character Horizon`) next to the main WPM score.
-  - *Classic History Table (`#stats-history-tbody`):* Mode column displays `30s [HD]` or a dedicated `Mod` badge.
-  - *Flow History Table (`#flow-history-tbody`):* Qualifying Flow Runs retain `[HD]` tags in `flowHistory` so players can review their blindfolded flow streaks.
-- **Hidden Personal Bests (Split / Badged PBs):** Distinguish PBs achieved under blindfold conditions in the Classic Records card grid or provide a sub-tab toggle for pure Hidden high scores.
+### 6.3 Verified Modifier Badging & Pure Hidden Scores (Partially Shipped in v4.2)
+- **Shipped in v4.2:**
+  - *Start-of-Run Mod Snapshots:* Classic Tests and Flow Runs snapshot active modifiers (`difficulty`, `punctuation`, `capitals`, `hidden`, `ghost`) at start so mid-run toggles cannot relabel finished runs or cheese Hidden achievements.
+  - *Modifier Badges on Scorecards & History:* Prominent modifier badges (`EASY`, `HARD`, `@! PUNCT`, `Aa CAPS`, `HD`, `👻 <WPM>`) appear on `#results-section`, Classic History rows, and Flow History rows.
+- **Remaining:**
+  - *Hidden Personal Bests (Split / Badged PBs):* Distinguish PBs achieved under blindfold/modifier conditions in the Classic Records card grid or provide a sub-tab filter for pure Hidden high scores.
 
 ### 6.4 Sudden Death / Hardcore Mode ("Pro Mode")
 - **Zero-Tolerance Precision Mechanics:**
@@ -143,16 +124,13 @@ New playtesters need seamless onboarding without intrusive tutorial pop-ups.
 - **Sudden Death Telemetry & Records:** Track "Longest Clean Word Run before Death" (e.g., 25, 50, 100 words clean) and award high-tier precision trophies.
 - **Cross-Mode Applicability:** Can be enabled as an optional modifier in Classic Mode (e.g., 30s Sudden Death) or as a high-stakes Flow Mode variant (where a mistake instantly wipes momentum to 0% and requires spinning up the flywheel from a dead stop).
 
-### 6.5 Classic Mode Word Difficulty Modifiers ("Easy 200" / "Standard 1k" / "Hard")
-- **Addressing the "Monkeytype 200" Phenomenon:** Standard 200-word typing tests feel gratifying because they stick to low-friction 3–5 letter words, but they fail to train harder finger transitions. Making word difficulty an explicit, badged modifier in the Mods section gives players both options:
-  - *Easy / Sprint 200:* Restricts spawning to the top 200 highest-frequency, lowest-friction words for high-velocity warmup sprints and 1:1 baseline comparisons with traditional typing sites.
-  - *Standard 1k (Default):* Our balanced tier-weighted distribution (58% Common, 26% Uncommon, 12% Rare, 4% Epic) with typability flow calibration.
-  - *Hard / Technical:* Shifts weights heavily toward Rare and Epic tiers (polysyllabic words and high-cost motor patterns like `REACH_PINKY` and `DOUBLE_BOUNCE`) to stress-test accuracy and endurance under awkward transitions.
-- **Scorecard & PB Badging:** Tags Classic runs with their difficulty tier (`[200]`, `[1K]`, `[HARD]`) alongside a calculated stream difficulty rating so Personal Bests remain contextualized.
+### 6.5 Classic Mode Word Difficulty Modifiers (Shipped in v4.2)
+- **Shipped in v4.2:** Explicit `Easy` (Top 200 short & common words, ≤6 chars), `Normal` (Default balanced 1,000-word tier distribution), and `Hard` (polysyllabic & complex words) toggle in the Mods popover, persisted in `StorageService` and badged (`EASY` / `HARD`) on Classic results and history rows.
+- **Future Enhancement:** Normalized stream difficulty rating alongside per-difficulty Personal Bests.
 
-### 6.6 Punctuation Modifier & Sentence Mode
-- **Punctuation & Capitalization Modifier:** Toggleable modifier injecting realistic `Shift` capitalizations, periods, commas, hyphens, apostrophes, and quotation marks into the word stream to train pinky precision and rhythm recovery.
-- **Dedicated Sentence & Quote Mode:** Curated prose sentences and quotes graded automatically by our biomechanical difficulty engine (combining word tier friction, average length, and punctuation density into a 1–5★ difficulty rating).
+### 6.6 Punctuation / Capitals Modifiers (Shipped in v4.2) & Sentence Mode (Upcoming)
+- **Punctuation & Capitalization Modifiers (Shipped in v4.2):** Independent `Punctuation` and `Capital Letters` toggles in the Mods popover applying natural punctuation (omitting `;` to preserve the `;;` Flow Recap shortcut) and capitalization across both Flow and Classic modes, with base-word resolution in `WordsModel.getWordByText`.
+- **Dedicated Sentence & Quote Mode (Upcoming):** Curated prose sentences and quotes graded automatically by our biomechanical difficulty engine (combining word tier friction, average length, and punctuation density into a 1–5★ difficulty rating).
 
 ---
 
@@ -164,28 +142,30 @@ New playtesters need seamless onboarding without intrusive tutorial pop-ups.
 ### 7.2 Audio Volume Control
 - **Master Audio Volume Slider:** Add a dedicated volume percentage slider alongside the sound toggle.
 
+### 7.3 Offline Save Export / Import
+- **JSON Backup & Restore:** Export and import `StorageService` progression (`typeflow_game_save_v2` + `typeflow_classic_stats_v1`) from the Config tab so players can safely back up or move saves across devices.
+
 ---
 
 ## 8. Flow FX, Atmospheres & Sensory Tuning (Phase 2 & Future)
-The v4.0 release shipped the core Cosmetic Armory with 6 Atmospheres, 6 Caret Modifiers, and 4 Ghost Pacer Styles (§8.1–§8.3). The remaining items below are staged for subsequent releases.
+The v4.0–v4.2 releases shipped the 34-item Cosmetic Armory with 6 Themes, 6 Atmospheres, 5 Carets, 6 Caret Modifiers, 6 Ghost Pacer Styles, and 5 Sound Packs (§8.1–§8.3). The remaining items below are staged for subsequent releases.
 
 ### 8.1 Flow FX Styles (Shipped in v4.0)
-- *Shipped Presets:* Adaptive Resonance, Prismatic Aurora, Cyberpunk Grid, Solar Flame / Inferno (`<feTurbulence>`), Hyperdrive Speedlines, and Zen Trance.
+- *Shipped Presets:* Adaptive Resonance, Zen Trance, Prismatic Aurora, Cyberpunk Grid, Solar Inferno (`<feTurbulence>`), and Hyperdrive Warp.
 
 ### 8.2 Universal Caret Flow Modifiers (Shipped in v4.0)
-- *Shipped Modifiers:* Clean Solid, Prismatic Rainbow, Plasma Overdrive, Solar Flare, Holo Glitch, and Hyperdrive Tracer.
+- *Shipped Modifiers:* Prismatic Rainbow, Theme Overdrive, Solar Flare, Holo Glitch, Ethereal Frost, and Plasma Arc.
 
-### 8.3 Ghost Caret (Pace Rabbit) Customization (Shipped in v4.0)
-- *Shipped Styles:* Ghost Line, Ghost Runner, Ghost Wireframe Terminal, and Ghost Halo.
+### 8.3 Ghost Caret (Pace Rabbit) Customization (Shipped in v4.0, expanded to 6 in v4.2)
+- *Shipped Styles:* Phantom Beam, Hologram Runner, Theme Specter, Wireframe Box, Golden Hare, and Crimson Rival.
 
 ### 8.4 Tactile Overspin Cushion & Ambient Audio (Staged for Phase 2)
 - *Overspin Cushion Shield (100%–120%):* Crystalline/electrified perimeter aura visually arming the shield; "shield shatter / deflect" dispersion wave upon absorbing typos.
 - *Ambient Flow Audio:* Gentle harmonic undertone or binaural synth drone swelling at $\ge 75\%$ flow, with an Apex transcendence chime at 100% (fully toggleable with volume controls).
 
-### 8.5 Comprehensive Settings & Menu Revamp (Future Phase)
+### 8.5 Sensory & Accessibility Controls (Future Phase)
 - *Flow FX Intensity Slider:* Off, Subtle (25%), Normal (Default), and Max Energy.
 - *Reduced Motion Mode:* Replaces pulsing scale and moving gradients with static opacity crossfades.
-- *Unified Navigation:* Streamlined drawer consolidating gameplay modifiers, cosmetics, audio, and diagnostics.
 
 ---
 
@@ -206,35 +186,42 @@ The v4.0 release shipped the core Cosmetic Armory with 6 Atmospheres, 6 Caret Mo
 ---
 
 ## Completed Milestones (Shipped)
+- [x] **v4.2 Command Drawer Overhaul, Lexicon Compendium, Text Modifiers & CI:**
+  - *7-Tab Command Drawer & Lexicon Compendium:* Expanded drawer (`Profile`, `Armory`, `Trophies`, `Records`, `Lexicon`, `Motor`, `Config`) with a 1,000-word Lexicon browser (Discovered vs. `See All 1,000 (???)`, debounced search, sort, rarity/mastery/pattern filters, and Word Inspector pop-up with per-word telemetry & bigram chips).
+  - *Armory & Profile Upgrades:* Active 6-slot Armory Loadout bar, per-category unlock counters, **Total Time in Flow** lifetime stat, and **Reset All** factory wipe.
+  - *Text Modifiers & Mod Badging:* Classic Word Difficulty (`Easy` / `Normal` / `Hard`), `Punctuation`, and `Capital Letters` modifiers in the Mods popover, with start-of-run modifier snapshots and badged Classic/Flow results and history rows.
+  - *Classic History Timeline Inspection:* Clickable Classic history rows re-open past runs on `ChartView` with full hover telemetry.
+  - *Zen Focus Dimmer & 3-Egg Hatch Gate:* Peripheral focus dimmer with mouse wind-up wake, and 3-egg nest fill requirement before entering Hatch Mode.
+  - *Architecture & Engineering Quality:* Extracted `GhostPacerModel.js` and `src/template.html`, added dev-only `package.json`, `scripts/run_tests.js`, `build.py --check`, and GitHub Actions CI verifying all 11 test suites and bundle freshness.
 - [x] **v4.1 Flow State Performance Recap & Timeline Graph:**
   - *Qualification & Lenient Floor:* Starts at $\ge 85\%$ Flow (`>= 5s` and `>= 3` clean words required) and stays alive across mid-run stumbles down to a $\ge 50\%$ continuation floor.
   - *Contextual Pill & `;;` Home-Row Shortcut:* Ambient recap pill next to the Egg Nest (`Flow: <wpm> WPM • Peak <peak> [;;]`) and instant `;;` double-tap toggle (with single `;` typo suppression).
   - *7s AFK Crossfade & Zero-Friction Wake:* 1.0s dissolve into the Flow Recap after 7 seconds of post-run inactivity, waking and typing the first character directly into the active word on any keystroke.
   - *Unified Timeline Graph & History:* Reuses `#results-section` and `ChartView` with per-second `% Flow` hover telemetry, plus 15-run `flowHistory` persistence with `unlockedWords` deck size and clickable rows in the Lifetime Stats modal.
 - [x] **v4.0 Cosmetic Armory & Atmospheric Flow Engine:**
-  - *6 Full Themes:* OLED Cyan, Sakura Stream, Phosphor CRT, Cyberpunk Neon, Nord Frost, Obsidian Gold.
-  - *6 Flow FX Atmospheres:* Adaptive Resonance, Prismatic Aurora, Cyberpunk Grid, Solar Flame / Inferno, Hyperdrive Speedlines, Zen Trance.
-  - *5 Caret Geometries:* Line, Low-Profile Runner (full-width underline), Classic Terminal (full-coverage block), Capsule, and Permanent Prism.
-  - *6 Caret FX Modifiers:* Clean Solid, Prismatic Rainbow, Plasma Overdrive, Solar Flare, Holo Glitch, and Hyperdrive Tracer.
-  - *4 Ghost Pacer Styles:* Ghost Line, Ghost Runner, Ghost Terminal, and Ghost Halo.
-  - *5 Mechanical Switch Sound Packs:* Default Box Blue, Thoccy Linear, Tactile Brown, Typewriter Bell, and Bubble Droplet.
+  - *6 Full Themes:* Electric Sky, Sakura Stream, Phosphor Terminal, Cyberpunk Neon, Nord Frost, Sovereign Gold.
+  - *6 Flow FX Atmospheres:* Adaptive Resonance, Zen Trance, Prismatic Aurora, Cyberpunk Grid, Solar Inferno, Hyperdrive Warp.
+  - *5 Caret Geometries:* Precision Bar, Low-Profile Runner, Retro Terminal Block, Pulse Capsule, and Permanent Prism.
+  - *6 Caret FX Modifiers:* Prismatic Rainbow, Theme Overdrive, Solar Flare, Holo Glitch, Ethereal Frost, and Plasma Arc.
+  - *6 Ghost Pacer Styles:* Phantom Beam, Hologram Runner, Theme Specter, Wireframe Box, Golden Hare, and Crimson Rival.
+  - *5 Mechanical Switch Sound Packs:* Box Blue (Clicky), Gateron Ink (Thoccy), Tactile Brown, Zen Water Droplet, and Vintage Striker.
   - *Cosmetic Armory Drawer:* Tabbed modal interface with live preview cards, lock criteria, level/trophy gating, and instant equipment across all 6 slots.
   - *Dynamic Color Inheritance:* Universal `--main-color`, `--accent`, and `color-mix()` inheritance across all modals, buttons, sliders, levels, charts, and nests.
 - [x] **v3.5 Achievements & Trophies System:**
   - *35 Distinct Achievements:* Speed milestones, cadence consistency, typo recoveries, sustained flow, apex overspin, egg hatching, and vocabulary lexicon goals (including the 1,000-word Crown Jewel).
   - *Two-Tier Progression:* Entry milestones and mastery tiers to reward dedication without idle spam.
   - *Micro-Toast Notification Queue:* Fixed top celebration pill with tier-specific sound synthesis and stats button pulse badge.
-  - *Trophy Case Gallery:* Filterable modal gallery (All, Speed, Flow, Hatchery, Hidden, Feats) with live progress bars.
+  - *Trophy Case Gallery:* Filterable modal gallery with live progress bars.
   - *Retroactive Save Synchronization:* Automatic historical evaluation of past tests on startup.
 - [x] **Deterministic Egg Incubation:** Charge-based egg progression (`eggCharge` $0\text{--}100\%$) driven by clean on-pace words in Flow; hybrid under-track and dynamic glow aura.
 - [x] **In-Situ Hatchery & Sandwiched Induction:** In-stride egg cracking (`e-g-g`) directly in the active slot; sandwich spawner (`createWordSandwich`) wrapping new words between launchpad and landing pad anchors.
-- [x] **Contextual First-Egg Prompt:** Inline non-modal prompt (`tab: hatch` and `type 'egg' (tab: back)`) guiding players directly through their first crack cycle without intrusive popups.
+- [x] **Contextual First-Egg Prompt:** Inline non-modal prompt (`tab: hatch` and `type 'egg' (tab: back)`) guiding players directly through their crack cycle without intrusive popups.
 - [x] **Apex Cushion Buffer:** Overcharging into 100%–120% momentum absorbs pacing stumbles (-8% instead of -12%) and protects flow threshold against single errors.
 - [x] **Hidden (HD) Look-Ahead Mode (Char & Word Vanish):**
   - *Character Horizon:* Two-phase square-root blindfold mask (`getBlindfoldMask`), 4-step quantized opacity horizon (`getHiddenOpacity`), and combo-scaled look-ahead fading.
   - *Word Vanish:* Full-word progressive vanish scaling with word streak, adjustable lookahead (1 to 6 words), and instant safety brake on errors.
   - *Bonus Rewards:* +15% XP bonus on all words completed in Hidden Mode.
-- [x] **Ghost Cursor Pacer (Visual Rhythm Rabbit):** Toggleable header button with dedicated speed slider (15–150 WPM), smooth subpixel caret pacing, 0.6s inactivity fade, 1.2s instant snap reset, decoupled backspacing, and local storage persistence.
+- [x] **Ghost Cursor Pacer (Visual Rhythm Rabbit):** Toggleable modifier with dedicated speed slider (15–150 WPM), smooth subpixel caret pacing, 0.6s inactivity fade, 1.2s instant snap reset, decoupled backspacing, and local storage persistence.
 - [x] **Pitch-Scaled Audio Ticks:** Synthesized Web Audio API mechanical key clicks scaling smoothly in pitch along chromatic semitones ($2^{n/12}$) as combo streak climbs.
 - [x] **Telemetry & Word Boundary Accounting:** Spacebar keystroke accounting (divisor of 5 chars/word), double-counted extra char elimination, cadence timer preservation on word reversion, and $O(M + N)$ error history aggregation.
-- [x] **Responsive Header Layout & Tool Wrapping:** Right-aligned `.header-actions` wrapping with `.header-tool-group` containers, preventing UI clipping when Ghost and Hidden mode sliders are simultaneously active.
+- [x] **Responsive Header Layout & Tool Wrapping:** Right-aligned `.header-actions` wrapping with `.header-tool-group` containers, preventing UI clipping when modifiers are active.
