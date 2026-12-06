@@ -54,7 +54,9 @@ class ModalView {
     this.trophiesCountEl = elements.trophiesCountEl || (typeof document !== 'undefined' ? document.getElementById('trophies-count') : null);
     this.trophiesProgressBar = elements.trophiesProgressBar || (typeof document !== 'undefined' ? document.getElementById('trophies-progress-bar') : null);
     this.trophiesGrid = elements.trophiesGrid || (typeof document !== 'undefined' ? document.getElementById('trophies-grid') : null);
-    this.trophyFilterBtns = elements.trophyFilterBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.trophy-filter-btn') : []);
+    this.trophyFilterBtns = elements.trophyFilterBtns || (typeof document !== 'undefined'
+      ? document.querySelectorAll('#trophy-filters .trophy-filter-btn, .trophy-filter-btn:not(.armory-filter-btn):not(.lexicon-rarity-btn):not(.lexicon-mastery-btn)')
+      : []);
     this.currentTrophyFilter = 'all';
     this.currentAchievementsModel = null;
     this.currentStorageService = null;
@@ -137,6 +139,15 @@ class ModalView {
     return (typeof document !== 'undefined') ? document : null;
   }
 
+  _escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   getModBadgesList(item) {
     if (!item || typeof item !== 'object') return [];
     const mods = (item.mods && typeof item.mods === 'object') ? item.mods : item;
@@ -210,7 +221,7 @@ class ModalView {
     const badges = this.getModBadgesList(item);
     if (badges.length === 0) return '';
     return badges
-      .map(b => `<span class="mod-badge ${b.cls}" title="${b.title}">${b.label}</span>`)
+      .map(b => `<span class="mod-badge ${this._escapeHtml(b.cls)}" title="${this._escapeHtml(b.title)}">${this._escapeHtml(b.label)}</span>`)
       .join('');
   }
 
@@ -285,6 +296,10 @@ class ModalView {
   }
 
   closeStatsModal() {
+    if (this._lexiconSearchTimer) {
+      clearTimeout(this._lexiconSearchTimer);
+      this._lexiconSearchTimer = null;
+    }
     this.closeLexiconWordModal();
     if (this.statsModal) {
       this.statsModal.classList.remove('open');
@@ -376,9 +391,10 @@ class ModalView {
       });
     }
 
-    const closeStatsBtn = (typeof document !== 'undefined') ? document.getElementById('close-stats-btn') : null;
-    const closeStatsFooterBtn = (typeof document !== 'undefined') ? document.getElementById('close-stats-footer-btn') : null;
-    const closeStatsTopBtn = (typeof document !== 'undefined') ? document.getElementById('close-stats-top-btn') : null;
+    const doc = this._getDoc();
+    const closeStatsBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('close-stats-btn') : null;
+    const closeStatsFooterBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('close-stats-footer-btn') : null;
+    const closeStatsTopBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('close-stats-top-btn') : null;
 
     if (closeStatsBtn) {
       closeStatsBtn.addEventListener('click', () => {
@@ -404,17 +420,16 @@ class ModalView {
       });
     }
 
-    const statsBtn = (typeof document !== 'undefined') ? document.getElementById('stats-btn') : null;
+    const statsBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('stats-btn') : null;
     if (statsBtn) {
       statsBtn.addEventListener('click', () => {
         if (handlers.onOpenStats) handlers.onOpenStats('flow');
       });
     }
 
-    const doc = this._getDoc();
-    const resetRpgStatsBtn = doc ? doc.getElementById('reset-rpg-stats-btn') : null;
-    const resetClassicStatsBtn = doc ? doc.getElementById('reset-classic-stats-btn') : null;
-    const resetAllStatsBtn = doc ? doc.getElementById('reset-all-stats-btn') : null;
+    const resetRpgStatsBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('reset-rpg-stats-btn') : null;
+    const resetClassicStatsBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('reset-classic-stats-btn') : null;
+    const resetAllStatsBtn = doc && typeof doc.getElementById === 'function' ? doc.getElementById('reset-all-stats-btn') : null;
     if (resetRpgStatsBtn) {
       resetRpgStatsBtn.addEventListener('click', () => {
         if (handlers.onResetRpg) handlers.onResetRpg();
@@ -482,9 +497,12 @@ class ModalView {
   }
 
   setupTrophyFilters() {
+    const doc = this._getDoc();
     const btns = (this.trophyFilterBtns && this.trophyFilterBtns.length > 0)
       ? this.trophyFilterBtns
-      : (typeof document !== 'undefined' ? document.querySelectorAll('.trophy-filter-btn') : []);
+      : (doc && typeof doc.querySelectorAll === 'function'
+          ? doc.querySelectorAll('#trophy-filters .trophy-filter-btn, .trophy-filter-btn:not(.armory-filter-btn):not(.lexicon-rarity-btn):not(.lexicon-mastery-btn)')
+          : []);
     if (btns && btns.length > 0) {
       btns.forEach(btn => {
         btn.addEventListener('click', () => {
@@ -701,17 +719,20 @@ class ModalView {
 
     if (bodyEl) {
       if (!tel.isDiscovered) {
+        const safeTierName = this._escapeHtml(tierName);
+        const safeTierColor = this._escapeHtml(tierColor);
+        const safeBucketName = this._escapeHtml(meta.bucketName || 'Motor Pattern');
         bodyEl.innerHTML = `
           <div class="lexicon-mystery-panel">
             <div class="lexicon-mystery-title">🔒 UNDISCOVERED LEXICON ENTRY</div>
             <div class="lexicon-mystery-desc">
-              This word sits at <strong>Rank #${rank}</strong> in the <strong>${tierName}</strong> tier (${meta.word ? meta.word.length : '?'} letters • ${meta.bucketName || 'Motor Pattern'}).
-              Build flow streaks in Flow Mode to incubate and hatch <strong>${tierName} Eggs</strong> to unlock it!
+              This word sits at <strong>Rank #${rank}</strong> in the <strong>${safeTierName}</strong> tier (${meta.word ? meta.word.length : '?'} letters • ${safeBucketName}).
+              Build flow streaks in Flow Mode to incubate and hatch <strong>${safeTierName} Eggs</strong> to unlock it!
             </div>
             <div class="lexicon-stats-grid" style="margin-top: 10px;">
               <div class="lexicon-stat-box">
                 <span class="lexicon-stat-label">Rarity Tier</span>
-                <span class="lexicon-stat-val" style="color: ${tierColor};">${tierName}</span>
+                <span class="lexicon-stat-val" style="color: ${safeTierColor};">${safeTierName}</span>
               </div>
               <div class="lexicon-stat-box">
                 <span class="lexicon-stat-label">Progression Rank</span>
@@ -764,12 +785,15 @@ class ModalView {
           }
           bigramPills.push(`
             <div class="lexicon-bigram-chip" style="border-color: ${bgColor};">
-              <span class="lexicon-bigram-pair">${w[i]}→${w[i + 1]}</span>
+              <span class="lexicon-bigram-pair">${this._escapeHtml(w[i])}→${this._escapeHtml(w[i + 1])}</span>
               <span class="lexicon-bigram-score" style="color: ${bgColor};">${bgStatus}</span>
             </div>
           `);
         }
 
+        const safeBucketColor = this._escapeHtml(meta.bucketColor || 'var(--main-color)');
+        const safeBucketBorder = this._escapeHtml(meta.bucketColor || 'var(--border-color)');
+        const safeBucketLabel = this._escapeHtml(meta.bucketTag || meta.bucketName || 'Home Core');
         bodyEl.innerHTML = `
           <div class="lexicon-stats-section-title">// LIFETIME TELEMETRY</div>
           <div class="lexicon-stats-grid">
@@ -809,8 +833,8 @@ class ModalView {
 
           <div class="lexicon-stats-section-title" style="margin-top: 12px;">// WORD BREAKDOWN & BIOMECHANICS</div>
           <div class="lexicon-breakdown-row">
-            <span class="lexicon-breakdown-pill" style="border-color: ${meta.bucketColor || 'var(--border-color)'}; color: ${meta.bucketColor || 'var(--main-color)'};">
-              ${meta.bucketTag || meta.bucketName || 'Home Core'}
+            <span class="lexicon-breakdown-pill" style="border-color: ${safeBucketBorder}; color: ${safeBucketColor};">
+              ${safeBucketLabel}
             </span>
             <span class="lexicon-breakdown-pill">Length: ${w.length} chars</span>
             <span class="lexicon-breakdown-pill">Hands: ${leftCount}L / ${rightCount}R</span>
@@ -895,12 +919,12 @@ class ModalView {
           const unlockedCount = item.unlockedWords || unlocked.length || 1;
           const badgesHtml = this.renderModBadgesHtml(item);
           tr.innerHTML = `
-            <td>${item.date || '--'}</td>
-            <td><div class="history-mode-cell"><span>${item.duration || 0}s</span>${badgesHtml ? `<div class="history-mods-wrap">${badgesHtml}</div>` : ''}</div></td>
-            <td style="color: var(--main-color); font-weight: 700;">${item.wpm || 0} WPM</td>
-            <td>${peak} WPM</td>
-            <td>${acc}%</td>
-            <td>${unlockedCount} words</td>
+            <td>${this._escapeHtml(item.date || '--')}</td>
+            <td><div class="history-mode-cell"><span>${this._escapeHtml(item.duration || 0)}s</span>${badgesHtml ? `<div class="history-mods-wrap">${badgesHtml}</div>` : ''}</div></td>
+            <td style="color: var(--main-color); font-weight: 700;">${this._escapeHtml(item.wpm || 0)} WPM</td>
+            <td>${this._escapeHtml(peak)} WPM</td>
+            <td>${this._escapeHtml(acc)}%</td>
+            <td>${this._escapeHtml(unlockedCount)} words</td>
           `;
           tr.addEventListener('click', () => {
             if (this.onSelectFlowRun) {
@@ -934,22 +958,22 @@ class ModalView {
 
         card.innerHTML = `
           <div class="motor-card-header">
-            <span class="motor-badge" style="color: ${b.bucketColor};">${b.bucketTag}</span>
+            <span class="motor-badge" style="color: ${this._escapeHtml(b.bucketColor)};">${this._escapeHtml(b.bucketTag)}</span>
             <span class="motor-status-pill ${statusClass}">${statusText}</span>
           </div>
-          <div class="motor-desc">${b.description}</div>
+          <div class="motor-desc">${this._escapeHtml(b.description)}</div>
           <div class="motor-metrics-row">
             <div class="motor-metric">
               <span class="motor-metric-label">Words</span>
-              <span class="motor-metric-val">${b.count}</span>
+              <span class="motor-metric-val">${this._escapeHtml(b.count)}</span>
             </div>
             <div class="motor-metric">
               <span class="motor-metric-label">Avg Pace</span>
-              <span class="motor-metric-val" style="color: ${b.avgWpm >= (gameState.targetWpm || 40) ? '#34d399' : 'var(--text-color)'};">${b.avgWpm} WPM</span>
+              <span class="motor-metric-val" style="color: ${b.avgWpm >= (gameState.targetWpm || 40) ? '#34d399' : 'var(--text-color)'};">${this._escapeHtml(b.avgWpm)} WPM</span>
             </div>
             <div class="motor-metric">
               <span class="motor-metric-label">Clean Hits</span>
-              <span class="motor-metric-val">${b.avgHits}</span>
+              <span class="motor-metric-val">${this._escapeHtml(b.avgHits)}</span>
             </div>
           </div>
         `;
@@ -1092,6 +1116,8 @@ class ModalView {
       chip.dataset.rank = String(rank);
       const tierName = meta.tierName || tel.tierCode;
       const tierColor = meta.tierColor || 'var(--sub-color)';
+      const safeTierName = this._escapeHtml(tierName);
+      const safeTierColor = this._escapeHtml(tierColor);
 
       if (!tel.isDiscovered) {
         chip.className = 'deck-word-chip lexicon-word-card undiscovered';
@@ -1100,7 +1126,7 @@ class ModalView {
         chip.innerHTML = `
           <span class="lexicon-chip-rank">#${rank}</span>
           <strong class="lexicon-chip-mystery">???</strong>
-          <span class="deck-chip-tier" style="font-size: 9px; color: ${tierColor}; text-transform: uppercase; font-weight: 700;">${tierName}</span>
+          <span class="deck-chip-tier" style="font-size: 9px; color: ${safeTierColor}; text-transform: uppercase; font-weight: 700;">${safeTierName}</span>
         `;
       } else {
         chip.className = 'deck-word-chip lexicon-word-card discovered';
@@ -1112,10 +1138,10 @@ class ModalView {
         chip.innerHTML = `
           <span class="lexicon-chip-rank">#${rank}</span>
           <span class="deck-chip-srs">${tel.srsBadge}</span>
-          <strong style="color: var(--text-color);">${meta.word}</strong>
-          <span class="deck-chip-tag" style="font-size: 10px; color: ${meta.bucketColor || 'var(--main-color)'}; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px;">${meta.bucketTag || meta.bucketId || ''}</span>
+          <strong style="color: var(--text-color);">${this._escapeHtml(meta.word)}</strong>
+          <span class="deck-chip-tag" style="font-size: 10px; color: ${this._escapeHtml(meta.bucketColor || 'var(--main-color)')}; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px;">${this._escapeHtml(meta.bucketTag || meta.bucketId || '')}</span>
           ${statPill}
-          <span class="deck-chip-tier" style="font-size: 9px; color: ${tierColor}; text-transform: uppercase; font-weight: 700;">${tierName}</span>
+          <span class="deck-chip-tier" style="font-size: 9px; color: ${safeTierColor}; text-transform: uppercase; font-weight: 700;">${safeTierName}</span>
         `;
       }
 
@@ -1186,11 +1212,11 @@ class ModalView {
           const acc = item.accuracy ?? item.acc ?? 100;
           const badgesHtml = this.renderModBadgesHtml(item);
           tr.innerHTML = `
-            <td>${item.date || '--'}</td>
-            <td><div class="history-mode-cell"><span>${item.duration || 0}s</span>${badgesHtml ? `<div class="history-mods-wrap">${badgesHtml}</div>` : ''}</div></td>
-            <td style="color: var(--main-color); font-weight: 700;">${item.wpm || 0} WPM</td>
-            <td>${item.rawWpm ?? item.wpm ?? 0}</td>
-            <td>${acc}%</td>
+            <td>${this._escapeHtml(item.date || '--')}</td>
+            <td><div class="history-mode-cell"><span>${this._escapeHtml(item.duration || 0)}s</span>${badgesHtml ? `<div class="history-mods-wrap">${badgesHtml}</div>` : ''}</div></td>
+            <td style="color: var(--main-color); font-weight: 700;">${this._escapeHtml(item.wpm || 0)} WPM</td>
+            <td>${this._escapeHtml(item.rawWpm ?? item.wpm ?? 0)}</td>
+            <td>${this._escapeHtml(acc)}%</td>
           `;
           tr.addEventListener('click', () => {
             if (this.onSelectClassicTest) {
@@ -1223,7 +1249,8 @@ class ModalView {
     }
 
     if (!this.trophiesGrid) {
-      this.trophiesGrid = (typeof document !== 'undefined') ? document.getElementById('trophies-grid') : null;
+      const rootDoc = this._getDoc();
+      this.trophiesGrid = rootDoc && typeof rootDoc.getElementById === 'function' ? rootDoc.getElementById('trophies-grid') : null;
     }
     if (!this.trophiesGrid) return;
 
@@ -1246,7 +1273,7 @@ class ModalView {
 
     const doc = (this.trophiesGrid && this.trophiesGrid.ownerDocument)
       ? this.trophiesGrid.ownerDocument
-      : ((typeof document !== 'undefined') ? document : null);
+      : this._getDoc();
     if (!doc) return;
 
     this.trophiesGrid.innerHTML = '';
@@ -1271,13 +1298,13 @@ class ModalView {
 
       let footerHtml = '';
       if (isUnlocked) {
-        footerHtml = `<div class="trophy-status unlocked"><span class="trophy-check">✓</span> Unlocked ${dateStr ? `· ${dateStr}` : ''}</div>`;
+        footerHtml = `<div class="trophy-status unlocked"><span class="trophy-check">✓</span> Unlocked ${dateStr ? `· ${this._escapeHtml(dateStr)}` : ''}</div>`;
       } else {
         const miniPct = prog ? Math.min(100, Math.max(0, prog.pct || 0)) : 0;
         const miniLabel = (prog && prog.label) ? prog.label : 'In Progress';
         footerHtml = `
           <div class="trophy-progress-wrap">
-            <div class="trophy-progress-text">${miniLabel}</div>
+            <div class="trophy-progress-text">${this._escapeHtml(miniLabel)}</div>
             <div class="trophy-mini-bar"><div class="trophy-mini-fill" style="width: ${miniPct}%;"></div></div>
           </div>
         `;
@@ -1285,13 +1312,13 @@ class ModalView {
 
       card.innerHTML = `
         <div class="trophy-header">
-          <div class="trophy-icon-wrap">${a.icon}</div>
+          <div class="trophy-icon-wrap">${this._escapeHtml(a.icon)}</div>
           <div class="trophy-title-wrap">
-            <div class="trophy-title">${a.title}</div>
-            <div class="trophy-tier-badge">${tierLabel}</div>
+            <div class="trophy-title">${this._escapeHtml(a.title)}</div>
+            <div class="trophy-tier-badge">${this._escapeHtml(tierLabel)}</div>
           </div>
         </div>
-        <div class="trophy-desc">${a.desc}</div>
+        <div class="trophy-desc">${this._escapeHtml(a.desc)}</div>
         ${footerHtml}
       `;
       this.trophiesGrid.appendChild(card);
@@ -1352,18 +1379,18 @@ class ModalView {
 
         let swatchesHtml = '';
         if (Array.isArray(item.swatches) && item.swatches.length > 0) {
-          const dots = item.swatches.slice(0, 4).map(c => `<span class="theme-swatch-dot" style="background: ${c};"></span>`).join('');
+          const dots = item.swatches.slice(0, 4).map(c => `<span class="theme-swatch-dot" style="background: ${this._escapeHtml(c)};"></span>`).join('');
           swatchesHtml = `<div class="theme-swatches loadout-swatches">${dots}</div>`;
         }
 
         slotEl.innerHTML = `
           <div class="loadout-slot-top">
-            <span class="loadout-slot-cat">${slot.label}</span>
+            <span class="loadout-slot-cat">${this._escapeHtml(slot.label)}</span>
             ${swatchesHtml}
           </div>
           <div class="loadout-slot-main">
-            <span class="loadout-slot-icon">${item.icon}</span>
-            <span class="loadout-slot-name">${item.title}</span>
+            <span class="loadout-slot-icon">${this._escapeHtml(item.icon)}</span>
+            <span class="loadout-slot-name">${this._escapeHtml(item.title)}</span>
           </div>
         `;
 
@@ -1402,7 +1429,7 @@ class ModalView {
 
         let swatchesHtml = '';
         if (Array.isArray(item.swatches) && item.swatches.length > 0) {
-          const dots = item.swatches.map(c => `<span class="theme-swatch-dot" style="background: ${c};"></span>`).join('');
+          const dots = item.swatches.map(c => `<span class="theme-swatch-dot" style="background: ${this._escapeHtml(c)};"></span>`).join('');
           swatchesHtml = `<div class="theme-swatches">${dots}</div>`;
         }
 
@@ -1412,18 +1439,18 @@ class ModalView {
         } else if (item.unlocked) {
           badgeHtml = `<div class="armory-badge unlocked">${category === 'sound' ? '🔊 Click to Equip & Preview' : 'Click to Equip'}</div>`;
         } else {
-          badgeHtml = `<div class="armory-badge locked">🔒 ${item.unlockLabel}</div>`;
+          badgeHtml = `<div class="armory-badge locked">🔒 ${this._escapeHtml(item.unlockLabel)}</div>`;
         }
 
         card.innerHTML = `
           <div class="armory-card-header">
-            <div class="armory-icon-wrap">${item.icon}</div>
+            <div class="armory-icon-wrap">${this._escapeHtml(item.icon)}</div>
             <div class="armory-title-wrap">
-              <div class="armory-title">${item.title}</div>
+              <div class="armory-title">${this._escapeHtml(item.title)}</div>
               ${swatchesHtml}
             </div>
           </div>
-          <div class="armory-desc">${item.desc}</div>
+          <div class="armory-desc">${this._escapeHtml(item.desc)}</div>
           ${badgeHtml}
         `;
 

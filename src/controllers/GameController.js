@@ -572,8 +572,8 @@ class GameController {
     }
     this.sessionModel.setHiddenMode(next);
     this.stageView.setHiddenMode(next);
-    const method = this.storageService.getHiddenMethod ? this.storageService.getHiddenMethod() : 'char';
-    const dist = this.storageService.getHiddenWordDistance ? this.storageService.getHiddenWordDistance() : 2;
+    const method = this.storageService.getHiddenMethod ? this.storageService.getHiddenMethod() : 'word';
+    const dist = this.storageService.getHiddenWordDistance ? this.storageService.getHiddenWordDistance() : 1;
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(next, method, dist);
     }
@@ -597,7 +597,7 @@ class GameController {
     this.sessionModel.setHiddenMethod(method);
     this.stageView.setHiddenMethod(method);
     const isHidden = this.storageService.getHiddenMode ? this.storageService.getHiddenMode() : false;
-    const dist = this.storageService.getHiddenWordDistance ? this.storageService.getHiddenWordDistance() : 2;
+    const dist = this.storageService.getHiddenWordDistance ? this.storageService.getHiddenWordDistance() : 1;
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(isHidden, method, dist);
     }
@@ -620,7 +620,7 @@ class GameController {
     this.sessionModel.setHiddenWordDistance(dist);
     this.stageView.setHiddenWordDistance(dist);
     const isHidden = this.storageService.getHiddenMode ? this.storageService.getHiddenMode() : false;
-    const method = this.storageService.getHiddenMethod ? this.storageService.getHiddenMethod() : 'char';
+    const method = this.storageService.getHiddenMethod ? this.storageService.getHiddenMethod() : 'word';
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(isHidden, method, dist);
     }
@@ -1011,6 +1011,10 @@ class GameController {
 
   resetTest() {
     this.deactivateZenFocus();
+    if (this.hatchExitTimeout) {
+      clearTimeout(this.hatchExitTimeout);
+      this.hatchExitTimeout = null;
+    }
     if (this.classicTimerInterval) {
       clearInterval(this.classicTimerInterval);
       this.classicTimerInterval = null;
@@ -1157,7 +1161,10 @@ class GameController {
       this.storageService.saveBigramLedger(this.bigramLedger.toJSON());
     }
 
-    const isHidden = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
+    const isHidden = Boolean(
+      mods.hidden &&
+      (!this.sessionModel || this.sessionModel.hiddenMode)
+    );
     const duration = this.sessionModel.duration;
 
     let beatGhost = false;
@@ -1420,8 +1427,8 @@ class GameController {
       }
 
       const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
-      const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'char';
-      const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 2;
+      const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
+      const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
       const hiddenCombo = this.getHiddenCombo();
       const hiddenStreak = this.sessionModel ? this.sessionModel.wordStreak : 0;
 
@@ -1571,8 +1578,8 @@ class GameController {
       // Classic Mode: evaluate Hidden Mode horizon combos & streaks on word completion
       const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
       if (isHiddenMode) {
-        const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'char';
-        const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 2;
+        const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
+        const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
         this.triggerAchievementEvent('word_completed', {
           isHidden: true,
           hiddenMethod,
