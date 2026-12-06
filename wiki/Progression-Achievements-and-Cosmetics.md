@@ -37,27 +37,27 @@ TypeFlow includes **35 distinct achievements** organized into 5 categories insid
 
 ## 3. The 6-Slot Cosmetic Armory (`src/models/CosmeticsModel.js`)
 
-All visual and acoustic rewards are equipped in the **Cosmetic Armory** modal tab with live interactive preview cards.
+All **34 visual and acoustic rewards** are equipped in the **Cosmetic Armory** tab with an **Active 6-Slot Loadout Bar**, per-category unlock counters, and live interactive preview cards.
 
 ### Slot 1: OLED Themes & Dynamic `color-mix()` Inheritance
-- **6 Unlockable Palettes:** *OLED Cyan* (Lv 1), *Sakura Stream* (Lv 5), *Phosphor CRT* (Lv 10), *Cyberpunk Neon* (Lv 15), *Nord Frost* (Lv 25), and *Obsidian Gold* (Lv 50).
+- **6 Unlockable Palettes:** *Electric Sky* (Default OLED Cyan), *Sakura Stream*, *Phosphor Terminal*, *Cyberpunk Neon*, *Nord Frost*, and *Sovereign Gold*.
 - **How Theme Inheritance Works (`style.css`):** Switching a theme updates root CSS variables (`--bg-color`, `--main-color`, `--sub-color`, `--accent`). Every modal border, button glow, chart curve, and slider thumb uses `color-mix(in srgb, var(--main-color) ..., transparent)` so the entire UI adapts automatically without hardcoding per-theme CSS overrides.
 
 ### Slot 2: Flow FX Atmospheres
-- **6 Viewport Effects (Active at `>= 85%` Flow):** *Adaptive Resonance*, *Prismatic Aurora*, *Cyberpunk Grid*, *Solar Flame / Inferno* (SVG `<feTurbulence>` displacement filter), *Hyperdrive Speedlines*, and *Zen Trance*.
+- **6 Viewport Effects (Active at `>= 85%` Flow):** *Adaptive Resonance*, *Zen Trance*, *Prismatic Aurora*, *Cyberpunk Grid*, *Solar Inferno* (SVG `<feTurbulence>` displacement filter), and *Hyperdrive Warp*.
 
 ### Slot 3 & Slot 4: Caret Geometries & Caret Flow Modifiers
-- **Geometries (5):** *Line*, *Low-Profile Runner* (underline), *Classic Terminal* (block), *Capsule*, and *Permanent Prism*.
-- **Flow Modifiers (6):** *Clean Solid*, *Prismatic Rainbow*, *Plasma Overdrive*, *Solar Flare*, *Holo Glitch*, and *Hyperdrive Tracer*.
-- **Why Geometries and Modifiers are Decoupled:** Separating *shape* (Geometry) from *shader/particle behavior* (Modifier) lets players mix and match 30 combinations (e.g., an *Underline Runner* with *Solar Flare*, or a *Terminal Block* with *Holo Glitch*).
+- **Geometries (5):** *Precision Bar* (line), *Low-Profile Runner* (underline), *Retro Terminal Block*, *Pulse Capsule*, and *Permanent Prism*.
+- **Flow Modifiers (6):** *Prismatic Rainbow*, *Theme Overdrive*, *Solar Flare*, *Holo Glitch*, *Ethereal Frost*, and *Plasma Arc*.
+- **Why Geometries and Modifiers are Decoupled:** Separating *shape* (Geometry) from *shader/particle behavior* (Modifier) lets players mix and match 30 combinations (e.g., a *Low-Profile Runner* with *Solar Flare*, or a *Retro Terminal Block* with *Holo Glitch*).
 
 ### Slot 5: Ghost Pacer Styles
-- **4 Styles:** *Ghost Line*, *Ghost Runner*, *Ghost Wireframe Terminal*, and *Ghost Halo*—allowing you to visually distinguish the pace rabbit from your active caret at a glance.
+- **6 Styles:** *Phantom Beam*, *Hologram Runner*, *Theme Specter*, *Wireframe Box*, *Golden Hare*, and *Crimson Rival*—allowing you to visually distinguish the pace rabbit from your active caret at a glance.
 
 ### Slot 6: Procedural Mechanical Switch Sound Packs (`src/services/AudioService.js`)
 - **5 Synthesized Switch Profiles:**
-  1. **Default Box Blue:** Crisp high-frequency click transient.
-  2. **Thoccy Linear:** Low-pass filtered bass thump modeling lubed linear switches in a gasket-mounted case.
+  1. **Box Blue (Clicky):** Crisp high-frequency click transient.
+  2. **Gateron Ink (Thoccy):** Low-pass filtered bass thump modeling lubed linear switches in a gasket-mounted case.
   3. **Tactile Brown:** Warm mid-range bump transient.
-  4. **Typewriter Bell:** Percussive mechanical striker with a subtle carriage chime every 20 words.
-  5. **Bubble Droplet:** Sine-sweep pitch droplet for a calm, meditative soundscape.
+  4. **Zen Water Droplet:** Sine-sweep pitch droplet for a calm, meditative soundscape.
+  5. **Vintage Striker:** Percussive mechanical typewriter striker with a subtle carriage chime.
