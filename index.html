@@ -10919,6 +10919,544 @@ if (typeof window !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { ChartView };
 }
+class LexiconView {
+  constructor(elements = {}, options = {}) {
+    this._getDocFn = options.getDoc || null;
+    this._escapeHtmlFn = options.escapeHtml || null;
+    this.deckUnlockedCount = elements.deckUnlockedCount || (typeof document !== 'undefined' ? document.getElementById('deck-unlocked-count') : null);
+    this.lexiconDiscoveredPct = elements.lexiconDiscoveredPct || (typeof document !== 'undefined' ? document.getElementById('lexicon-discovered-pct') : null);
+    this.lexiconProgressBar = elements.lexiconProgressBar || (typeof document !== 'undefined' ? document.getElementById('lexicon-progress-bar') : null);
+    this.lexiconModeDiscoveredBtn = elements.lexiconModeDiscoveredBtn || (typeof document !== 'undefined' ? document.getElementById('lexicon-mode-discovered') : null);
+    this.lexiconModeAllBtn = elements.lexiconModeAllBtn || (typeof document !== 'undefined' ? document.getElementById('lexicon-mode-all') : null);
+    this.lexiconSearchInput = elements.lexiconSearchInput || (typeof document !== 'undefined' ? document.getElementById('lexicon-search-input') : null);
+    this.lexiconSortSelect = elements.lexiconSortSelect || (typeof document !== 'undefined' ? document.getElementById('lexicon-sort-select') : null);
+    this.lexiconRarityBtns = elements.lexiconRarityBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.lexicon-rarity-btn') : []);
+    this.lexiconMasteryBtns = elements.lexiconMasteryBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.lexicon-mastery-btn') : []);
+    this.lexiconWordModal = elements.lexiconWordModal || (typeof document !== 'undefined' ? document.getElementById('lexicon-word-modal') : null);
+    this.lexiconModalWord = elements.lexiconModalWord || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-word') : null);
+    this.lexiconModalRank = elements.lexiconModalRank || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-rank') : null);
+    this.lexiconModalTier = elements.lexiconModalTier || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-tier') : null);
+    this.lexiconModalSrs = elements.lexiconModalSrs || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-srs') : null);
+    this.lexiconModalBody = elements.lexiconModalBody || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-body') : null);
+    this.lexiconModalCloseBtn = elements.lexiconModalCloseBtn || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-close-btn') : null);
+    this.deckWordsScroll = elements.deckWordsScroll || (typeof document !== 'undefined' ? document.getElementById('deck-words-scroll') : null);
+    this.deckFilters = elements.deckFilters || (typeof document !== 'undefined' ? document.getElementById('deck-filters') : null);
+    this.deckFilterBtns = elements.deckFilterBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.deck-filter-btn') : []);
+    this.currentDeckFilter = 'all';
+    this.lexiconViewMode = 'discovered';
+    this.lexiconSearchQuery = '';
+    this.lexiconSortBy = 'rank';
+    this.lexiconRarityFilter = 'all';
+    this.lexiconMasteryFilter = 'all';
+    this.currentGameState = null;
+    this.getWordMetaFn = null;
+    this._lexiconSearchTimer = null;
+    this._deckEntriesByRank = new Map();
+    this._deckGameState = null;
+    this._deckClicksBoundTo = null;
+  }
+  _getDoc() {
+    if (this._getDocFn) {
+      const d = this._getDocFn();
+      if (d) return d;
+    }
+    if (this.deckWordsScroll && this.deckWordsScroll.ownerDocument) return this.deckWordsScroll.ownerDocument;
+    if (this.lexiconWordModal && this.lexiconWordModal.ownerDocument) return this.lexiconWordModal.ownerDocument;
+    return (typeof document !== 'undefined') ? document : null;
+  }
+  _escapeHtml(value) {
+    if (this._escapeHtmlFn) return this._escapeHtmlFn(value);
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  cancelPendingSearch() {
+    if (this._lexiconSearchTimer) {
+      clearTimeout(this._lexiconSearchTimer);
+      this._lexiconSearchTimer = null;
+    }
+  }
+  isWordModalOpen() {
+    const doc = this._getDoc();
+    const modal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
+    return Boolean(modal && modal.style.display === 'flex');
+  }
+  setupFilters() {
+    const doc = this._getDoc();
+    const patternBtns = (this.deckFilterBtns && this.deckFilterBtns.length > 0)
+      ? this.deckFilterBtns
+      : (doc && typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('.deck-filter-btn') : []);
+    if (patternBtns && patternBtns.length > 0) {
+      patternBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          patternBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.currentDeckFilter = btn.dataset.filter || 'all';
+          this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+        });
+      });
+    }
+    this.setupControls();
+  }
+  setupControls() {
+    const doc = this._getDoc();
+    const modeDiscovered = this.lexiconModeDiscoveredBtn || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-mode-discovered') : null);
+    const modeAll = this.lexiconModeAllBtn || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-mode-all') : null);
+    if (modeDiscovered) {
+      modeDiscovered.addEventListener('click', () => {
+        this.lexiconViewMode = 'discovered';
+        modeDiscovered.classList.add('active');
+        if (modeAll) modeAll.classList.remove('active');
+        this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+      });
+    }
+    if (modeAll) {
+      modeAll.addEventListener('click', () => {
+        this.lexiconViewMode = 'all';
+        modeAll.classList.add('active');
+        if (modeDiscovered) modeDiscovered.classList.remove('active');
+        this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+      });
+    }
+    const searchInput = this.lexiconSearchInput || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-search-input') : null);
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        this.lexiconSearchQuery = ((e && e.target && e.target.value) || searchInput.value || '').trim().toLowerCase();
+        this.cancelPendingSearch();
+        this._lexiconSearchTimer = setTimeout(() => {
+          this._lexiconSearchTimer = null;
+          this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+        }, 120);
+      });
+    }
+    const sortSelect = this.lexiconSortSelect || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-sort-select') : null);
+    if (sortSelect) {
+      sortSelect.addEventListener('change', (e) => {
+        this.lexiconSortBy = ((e && e.target && e.target.value) || sortSelect.value || 'rank');
+        this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+      });
+    }
+    const rarityBtns = (this.lexiconRarityBtns && this.lexiconRarityBtns.length > 0)
+      ? this.lexiconRarityBtns
+      : (doc && typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('.lexicon-rarity-btn') : []);
+    if (rarityBtns && rarityBtns.length > 0) {
+      rarityBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          rarityBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.lexiconRarityFilter = btn.dataset.rarity || 'all';
+          this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+        });
+      });
+    }
+    const masteryBtns = (this.lexiconMasteryBtns && this.lexiconMasteryBtns.length > 0)
+      ? this.lexiconMasteryBtns
+      : (doc && typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('.lexicon-mastery-btn') : []);
+    if (masteryBtns && masteryBtns.length > 0) {
+      masteryBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          masteryBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.lexiconMasteryFilter = btn.dataset.mastery || 'all';
+          this.render(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
+        });
+      });
+    }
+    const closeBtn = this.lexiconModalCloseBtn || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-close-btn') : null);
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => this.closeWordModal());
+    }
+    const wordModal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
+    if (wordModal) {
+      wordModal.addEventListener('click', (e) => {
+        if (e.target === wordModal) {
+          this.closeWordModal();
+        }
+      });
+    }
+  }
+  computeWordTelemetry(rank, meta, gameState, unlockedSet) {
+    const isDiscovered = unlockedSet ? unlockedSet.has(rank) : true;
+    const st = (gameState && gameState.wordStats && gameState.wordStats[rank]) || {};
+    const seen = st.seen ?? st.timesSeen ?? 0;
+    const avgWpm = Math.round(st.avgWpm ?? st.lastWpm ?? 0);
+    const lastWpm = Math.round(st.lastWpm ?? st.avgWpm ?? 0);
+    const bestWpm = Math.round(st.bestWpm > 0 ? st.bestWpm : Math.max(avgWpm, lastWpm));
+    const cleanHits = st.streak ?? st.cleanHits ?? 0;
+    const bestStreak = Math.max(st.bestStreak || 0, cleanHits);
+    const fixedErr = st.totalFixedErr ?? Math.round(st.fixedErr || 0);
+    const unfixedErr = st.totalUnfixedErr ?? Math.round(st.unfixedErr || 0);
+    const activeErrWeight = (st.unfixedErr || 0) + (st.fixedErr || 0) || (st.errorCount || 0);
+    const totalErrors = fixedErr + unfixedErr;
+    const accuracy = seen > 0
+      ? Math.max(0, Math.min(100, Math.round(((seen - Math.min(seen, totalErrors)) / seen) * 100)))
+      : 100;
+    const targetWpm = (gameState && gameState.targetWpm) || 40;
+    let srsKey = 'new';
+    let srsBadge = '🌱';
+    let srsTitle = 'New Discovery';
+    if (activeErrWeight > 0 || (avgWpm > 0 && avgWpm < targetWpm)) {
+      srsKey = 'practicing';
+      srsBadge = '⚠️';
+      srsTitle = 'Practicing (Needs Rhythm)';
+    } else if (cleanHits >= 4) {
+      srsKey = 'mastered';
+      srsBadge = '⭐';
+      srsTitle = 'Mastered';
+    } else if (cleanHits >= 1) {
+      srsKey = 'flow';
+      srsBadge = '⚡';
+      srsTitle = 'In Flow';
+    }
+    const tierCode = (meta && meta.tier)
+      ? String(meta.tier).toUpperCase()
+      : (rank <= 40 ? 'STARTER' : rank <= 300 ? 'COMMON' : rank <= 600 ? 'UNCOMMON' : rank <= 850 ? 'RARE' : 'EPIC');
+    return {
+      rank,
+      isDiscovered,
+      seen,
+      avgWpm,
+      lastWpm,
+      bestWpm,
+      cleanHits,
+      bestStreak,
+      fixedErr,
+      unfixedErr,
+      totalErrors,
+      accuracy,
+      srsKey,
+      srsBadge,
+      srsTitle,
+      tierCode
+    };
+  }
+  openWordModal(rank, meta, tel, gameState) {
+    const doc = this._getDoc();
+    const modal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
+    if (!modal || !meta || !tel) return;
+    const wordEl = this.lexiconModalWord || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-word') : null);
+    const rankEl = this.lexiconModalRank || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-rank') : null);
+    const tierEl = this.lexiconModalTier || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-tier') : null);
+    const srsEl = this.lexiconModalSrs || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-srs') : null);
+    const bodyEl = this.lexiconModalBody || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-body') : null);
+    const tierName = meta.tierName || tel.tierCode;
+    const tierColor = meta.tierColor || 'var(--main-color)';
+    if (wordEl) {
+      wordEl.textContent = tel.isDiscovered ? meta.word : '???';
+      wordEl.style.color = tel.isDiscovered ? 'var(--text-color)' : 'var(--sub-color)';
+    }
+    if (rankEl) {
+      rankEl.textContent = `#${rank}`;
+    }
+    if (tierEl) {
+      tierEl.textContent = tierName;
+      tierEl.style.color = tierColor;
+      tierEl.style.borderColor = tierColor;
+    }
+    if (srsEl) {
+      srsEl.textContent = tel.isDiscovered ? `${tel.srsBadge} ${tel.srsTitle}` : '🔒 Undiscovered';
+    }
+    if (bodyEl) {
+      if (!tel.isDiscovered) {
+        const safeTierName = this._escapeHtml(tierName);
+        const safeTierColor = this._escapeHtml(tierColor);
+        const safeBucketName = this._escapeHtml(meta.bucketName || 'Motor Pattern');
+        bodyEl.innerHTML = `
+          <div class="lexicon-mystery-panel">
+            <div class="lexicon-mystery-title">🔒 UNDISCOVERED LEXICON ENTRY</div>
+            <div class="lexicon-mystery-desc">
+              This word sits at <strong>Rank #${rank}</strong> in the <strong>${safeTierName}</strong> tier (${meta.word ? meta.word.length : '?'} letters • ${safeBucketName}).
+              Build flow streaks in Flow Mode to incubate and hatch <strong>${safeTierName} Eggs</strong> to unlock it!
+            </div>
+            <div class="lexicon-stats-grid" style="margin-top: 10px;">
+              <div class="lexicon-stat-box">
+                <span class="lexicon-stat-label">Rarity Tier</span>
+                <span class="lexicon-stat-val" style="color: ${safeTierColor};">${safeTierName}</span>
+              </div>
+              <div class="lexicon-stat-box">
+                <span class="lexicon-stat-label">Progression Rank</span>
+                <span class="lexicon-stat-val">#${rank} / 1,000</span>
+              </div>
+              <div class="lexicon-stat-box">
+                <span class="lexicon-stat-label">Word Length</span>
+                <span class="lexicon-stat-val">${meta.word ? meta.word.length : '?'} Letters</span>
+              </div>
+              <div class="lexicon-stat-box">
+                <span class="lexicon-stat-label">Base XP Value</span>
+                <span class="lexicon-stat-val">+${meta.reward || 15} XP</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const w = String(meta.word || '').toLowerCase();
+        const leftSet = new Set('qwertasdfgzxcvb'.split(''));
+        let leftCount = 0;
+        let rightCount = 0;
+        for (const ch of w) {
+          if (leftSet.has(ch)) leftCount++;
+          else if (/[a-z]/.test(ch)) rightCount++;
+        }
+        const ledgerMap = (gameState && gameState.bigramLedger && typeof gameState.bigramLedger === 'object')
+          ? gameState.bigramLedger
+          : {};
+        const bigramPills = [];
+        for (let i = 0; i < w.length - 1; i++) {
+          const bg = w.slice(i, i + 2);
+          const rawM = ledgerMap[bg];
+          const mVal = typeof rawM === 'number' ? rawM : (rawM && typeof rawM.m === 'number' ? rawM.m : null);
+          let bgColor = 'var(--sub-color)';
+          let bgStatus = 'Unseen';
+          if (mVal !== null) {
+            const pct = Math.round(mVal * 100);
+            if (mVal >= 0.75) {
+              bgColor = '#34d399';
+              bgStatus = `${pct}% Strong`;
+            } else if (mVal <= 0.45) {
+              bgColor = '#f43f5e';
+              bgStatus = `${pct}% Weak`;
+            } else {
+              bgColor = '#fbbf24';
+              bgStatus = `${pct}% Developing`;
+            }
+          }
+          bigramPills.push(`
+            <div class="lexicon-bigram-chip" style="border-color: ${bgColor};">
+              <span class="lexicon-bigram-pair">${this._escapeHtml(w[i])}→${this._escapeHtml(w[i + 1])}</span>
+              <span class="lexicon-bigram-score" style="color: ${bgColor};">${bgStatus}</span>
+            </div>
+          `);
+        }
+        const safeBucketColor = this._escapeHtml(meta.bucketColor || 'var(--main-color)');
+        const safeBucketBorder = this._escapeHtml(meta.bucketColor || 'var(--border-color)');
+        const safeBucketLabel = this._escapeHtml(meta.bucketTag || meta.bucketName || 'Home Core');
+        bodyEl.innerHTML = `
+          <div class="lexicon-stats-section-title">// LIFETIME TELEMETRY</div>
+          <div class="lexicon-stats-grid">
+            <div class="lexicon-stat-box highlight">
+              <span class="lexicon-stat-label">Personal Best (Peak)</span>
+              <span class="lexicon-stat-val" style="color: var(--main-color);">${tel.seen > 0 ? `${tel.bestWpm} WPM` : '--'}</span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Average Pace</span>
+              <span class="lexicon-stat-val">${tel.seen > 0 ? `${tel.avgWpm} WPM` : '--'}</span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Last Pace</span>
+              <span class="lexicon-stat-val">${tel.seen > 0 ? `${tel.lastWpm} WPM` : '--'}</span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Word Accuracy</span>
+              <span class="lexicon-stat-val" style="color: ${tel.accuracy >= 95 ? '#34d399' : tel.accuracy >= 80 ? '#fbbf24' : '#f43f5e'};">${tel.seen > 0 ? `${tel.accuracy}%` : '100%'}</span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Times Seen</span>
+              <span class="lexicon-stat-val">${tel.seen}</span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Clean Streak</span>
+              <span class="lexicon-stat-val">${tel.cleanHits} <span style="font-size: 10px; color: var(--sub-color);">(Best: ${tel.bestStreak})</span></span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Fixed Errors</span>
+              <span class="lexicon-stat-val">${tel.fixedErr}</span>
+            </div>
+            <div class="lexicon-stat-box">
+              <span class="lexicon-stat-label">Unfixed Errors</span>
+              <span class="lexicon-stat-val" style="color: ${tel.unfixedErr > 0 ? '#f43f5e' : 'var(--text-color)'};">${tel.unfixedErr}</span>
+            </div>
+          </div>
+          <div class="lexicon-stats-section-title" style="margin-top: 12px;">// WORD BREAKDOWN & BIOMECHANICS</div>
+          <div class="lexicon-breakdown-row">
+            <span class="lexicon-breakdown-pill" style="border-color: ${safeBucketBorder}; color: ${safeBucketColor};">
+              ${safeBucketLabel}
+            </span>
+            <span class="lexicon-breakdown-pill">Length: ${w.length} chars</span>
+            <span class="lexicon-breakdown-pill">Hands: ${leftCount}L / ${rightCount}R</span>
+            <span class="lexicon-breakdown-pill">Reward: +${meta.reward || 8} XP</span>
+          </div>
+          ${bigramPills.length > 0 ? `
+            <div class="lexicon-bigrams-wrap">
+              ${bigramPills.join('')}
+            </div>
+          ` : ''}
+        `;
+      }
+    }
+    modal.style.display = 'flex';
+  }
+  closeWordModal() {
+    const doc = this._getDoc();
+    const modal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
+    if (modal) {
+      modal.style.display = 'none';
+    }
+  }
+  render(gameState, filter = 'all', getWordMetaFn) {
+    if (!this.deckWordsScroll || !gameState) return;
+    if (filter) this.currentDeckFilter = filter;
+    if (getWordMetaFn) this.getWordMetaFn = getWordMetaFn;
+    const metaFn = getWordMetaFn || this.getWordMetaFn;
+    this.currentGameState = gameState;
+    this.deckWordsScroll.innerHTML = '';
+    this._deckEntriesByRank = new Map();
+    this._deckGameState = gameState;
+    this._bindDeckCardClicks();
+    const unlocked = gameState.unlockedRanks || [1];
+    const unlockedSet = new Set(unlocked);
+    const discoveredPctStr = `${((unlocked.length / 1000) * 100).toFixed(1)}%`;
+    if (this.deckUnlockedCount) this.deckUnlockedCount.textContent = unlocked.length;
+    if (this.lexiconDiscoveredPct) this.lexiconDiscoveredPct.textContent = discoveredPctStr;
+    if (this.lexiconProgressBar) this.lexiconProgressBar.style.width = discoveredPctStr;
+    let baseRanks;
+    if (this.lexiconViewMode === 'all') {
+      baseRanks = [];
+      for (let r = 1; r <= 1000; r++) baseRanks.push(r);
+    } else {
+      baseRanks = unlocked.slice();
+    }
+    const patternFilter = this.currentDeckFilter || 'all';
+    const rarityFilter = this.lexiconRarityFilter || 'all';
+    const masteryFilter = this.lexiconMasteryFilter || 'all';
+    const query = (this.lexiconSearchQuery || '').trim().toLowerCase();
+    const rankQuery = /^#?\d+$/.test(query) ? query.replace('#', '') : '';
+    const rankMatches = (rank) => rankQuery !== '' && String(rank).startsWith(rankQuery);
+    const entries = [];
+    for (let i = 0; i < baseRanks.length; i++) {
+      const rank = baseRanks[i];
+      const meta = metaFn ? metaFn(rank) : null;
+      if (!meta) continue;
+      const isDiscovered = unlockedSet.has(rank);
+      if (patternFilter !== 'all') {
+        const matchesPattern = meta.bucketId === patternFilter || (Array.isArray(meta.tags) && meta.tags.includes(patternFilter));
+        if (!matchesPattern) continue;
+      }
+      if (masteryFilter !== 'all' && !isDiscovered) continue;
+      if (query && isDiscovered && !rankMatches(rank)
+        && !String(meta.word || '').toLowerCase().includes(query)) continue;
+      const tel = this.computeWordTelemetry(rank, meta, gameState, unlockedSet);
+      if (rarityFilter !== 'all') {
+        if (tel.tierCode !== rarityFilter && String(meta.tierName || '').toUpperCase() !== rarityFilter) {
+          continue;
+        }
+      }
+      if (masteryFilter !== 'all') {
+        if (!tel.isDiscovered || tel.srsKey !== masteryFilter) {
+          continue;
+        }
+      }
+      if (query) {
+        if (!tel.isDiscovered) {
+          const tierMatch = String(meta.tierName || '').toLowerCase() === query
+            || String(tel.tierCode || '').toLowerCase() === query;
+          if (!rankMatches(rank) && !tierMatch) continue;
+        }
+      }
+      entries.push({ rank, meta, tel });
+    }
+    const sortBy = this.lexiconSortBy || 'rank';
+    entries.sort((a, b) => {
+      if (sortBy === 'rank') {
+        return a.rank - b.rank;
+      }
+      if (a.tel.isDiscovered !== b.tel.isDiscovered) {
+        return a.tel.isDiscovered ? -1 : 1;
+      }
+      if (sortBy === 'wpm_desc') {
+        return (b.tel.avgWpm - a.tel.avgWpm) || (b.tel.bestWpm - a.tel.bestWpm) || (a.rank - b.rank);
+      }
+      if (sortBy === 'wpm_asc') {
+        const aSeen = a.tel.seen > 0 ? 1 : 0;
+        const bSeen = b.tel.seen > 0 ? 1 : 0;
+        if (aSeen !== bSeen) return bSeen - aSeen;
+        return (a.tel.avgWpm - b.tel.avgWpm) || (a.rank - b.rank);
+      }
+      if (sortBy === 'acc_desc') {
+        return (b.tel.accuracy - a.tel.accuracy) || (b.tel.seen - a.tel.seen) || (a.rank - b.rank);
+      }
+      if (sortBy === 'acc_asc') {
+        const aSeen = a.tel.seen > 0 ? 1 : 0;
+        const bSeen = b.tel.seen > 0 ? 1 : 0;
+        if (aSeen !== bSeen) return bSeen - aSeen;
+        return (a.tel.accuracy - b.tel.accuracy) || (b.tel.totalErrors - a.tel.totalErrors) || (a.rank - b.rank);
+      }
+      if (sortBy === 'seen_desc') {
+        return (b.tel.seen - a.tel.seen) || (a.rank - b.rank);
+      }
+      return a.rank - b.rank;
+    });
+    if (entries.length === 0) {
+      this.deckWordsScroll.innerHTML = `<span style="color: var(--sub-color); font-size: 12px; padding: 10px;">No words match the active Lexicon filters.</span>`;
+      return;
+    }
+    const doc = this._getDoc();
+    if (!doc) return;
+    const fragment = doc.createDocumentFragment();
+    entries.forEach((entry) => {
+      const { rank, meta, tel } = entry;
+      this._deckEntriesByRank.set(String(rank), entry);
+      const chip = doc.createElement('div');
+      chip.dataset.rank = String(rank);
+      const tierName = meta.tierName || tel.tierCode;
+      const tierColor = meta.tierColor || 'var(--sub-color)';
+      const safeTierName = this._escapeHtml(tierName);
+      const safeTierColor = this._escapeHtml(tierColor);
+      if (!tel.isDiscovered) {
+        chip.className = 'deck-word-chip lexicon-word-card undiscovered';
+        chip.style.borderColor = tierColor;
+        chip.title = `Rank #${rank} • ${tierName} Tier (Undiscovered — Click for Rarity Tier Hunt info)`;
+        chip.innerHTML = `
+          <span class="lexicon-chip-rank">#${rank}</span>
+          <strong class="lexicon-chip-mystery">???</strong>
+          <span class="deck-chip-tier" style="font-size: 9px; color: ${safeTierColor}; text-transform: uppercase; font-weight: 700;">${safeTierName}</span>
+        `;
+      } else {
+        chip.className = 'deck-word-chip lexicon-word-card discovered';
+        chip.style.borderColor = meta.bucketColor || 'var(--border-color)';
+        chip.title = `#${rank} ${meta.word} • ${tierName} • ${meta.bucketName || 'Pattern'} • ${tel.srsTitle} • Avg: ${tel.avgWpm} WPM • Acc: ${tel.accuracy}% • Seen: ${tel.seen}`;
+        const statPill = tel.seen > 0
+          ? `<span class="lexicon-chip-stat">${tel.avgWpm} WPM · ${tel.accuracy}%</span>`
+          : `<span class="lexicon-chip-stat unseen">Unseen</span>`;
+        chip.innerHTML = `
+          <span class="lexicon-chip-rank">#${rank}</span>
+          <span class="deck-chip-srs">${tel.srsBadge}</span>
+          <strong style="color: var(--text-color);">${this._escapeHtml(meta.word)}</strong>
+          <span class="deck-chip-tag" style="font-size: 10px; color: ${this._escapeHtml(meta.bucketColor || 'var(--main-color)')}; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px;">${this._escapeHtml(meta.bucketTag || meta.bucketId || '')}</span>
+          ${statPill}
+          <span class="deck-chip-tier" style="font-size: 9px; color: ${safeTierColor}; text-transform: uppercase; font-weight: 700;">${safeTierName}</span>
+        `;
+      }
+      fragment.appendChild(chip);
+    });
+    this.deckWordsScroll.appendChild(fragment);
+  }
+  _bindDeckCardClicks() {
+    if (this._deckClicksBoundTo === this.deckWordsScroll) return;
+    this._deckClicksBoundTo = this.deckWordsScroll;
+    this.deckWordsScroll.addEventListener('click', (e) => {
+      const chip = e.target && e.target.closest ? e.target.closest('.deck-word-chip') : null;
+      const entry = chip && this._deckEntriesByRank ? this._deckEntriesByRank.get(chip.dataset.rank) : null;
+      if (entry) {
+        this.openWordModal(entry.rank, entry.meta, entry.tel, this._deckGameState);
+      }
+    });
+  }
+}
+if (typeof window !== 'undefined') {
+  window.LexiconView = LexiconView;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { LexiconView };
+}
+var _LexiconView = (typeof LexiconView !== 'undefined') ? LexiconView : null;
+if (!_LexiconView && typeof require !== 'undefined') {
+  try {
+    _LexiconView = require('./LexiconView.js').LexiconView;
+  } catch (e) {}
+}
 class ModalView {
   constructor(elements = {}) {
     this.resultsSection = elements.resultsSection || (typeof document !== 'undefined' ? document.getElementById('results-section') : null);
@@ -10989,33 +11527,13 @@ class ModalView {
     this.statsRpgHighStreak = elements.statsRpgHighStreak || (typeof document !== 'undefined' ? document.getElementById('stats-rpg-high-streak') : null);
     this.statsRpgFlowTime = elements.statsRpgFlowTime || (typeof document !== 'undefined' ? document.getElementById('stats-rpg-flow-time') : null);
     this.motorGrid = elements.motorGrid || (typeof document !== 'undefined' ? document.getElementById('motor-grid') : null);
-    this.deckUnlockedCount = elements.deckUnlockedCount || (typeof document !== 'undefined' ? document.getElementById('deck-unlocked-count') : null);
-    this.lexiconDiscoveredPct = elements.lexiconDiscoveredPct || (typeof document !== 'undefined' ? document.getElementById('lexicon-discovered-pct') : null);
-    this.lexiconProgressBar = elements.lexiconProgressBar || (typeof document !== 'undefined' ? document.getElementById('lexicon-progress-bar') : null);
-    this.lexiconModeDiscoveredBtn = elements.lexiconModeDiscoveredBtn || (typeof document !== 'undefined' ? document.getElementById('lexicon-mode-discovered') : null);
-    this.lexiconModeAllBtn = elements.lexiconModeAllBtn || (typeof document !== 'undefined' ? document.getElementById('lexicon-mode-all') : null);
-    this.lexiconSearchInput = elements.lexiconSearchInput || (typeof document !== 'undefined' ? document.getElementById('lexicon-search-input') : null);
-    this.lexiconSortSelect = elements.lexiconSortSelect || (typeof document !== 'undefined' ? document.getElementById('lexicon-sort-select') : null);
-    this.lexiconRarityBtns = elements.lexiconRarityBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.lexicon-rarity-btn') : []);
-    this.lexiconMasteryBtns = elements.lexiconMasteryBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.lexicon-mastery-btn') : []);
-    this.lexiconWordModal = elements.lexiconWordModal || (typeof document !== 'undefined' ? document.getElementById('lexicon-word-modal') : null);
-    this.lexiconModalWord = elements.lexiconModalWord || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-word') : null);
-    this.lexiconModalRank = elements.lexiconModalRank || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-rank') : null);
-    this.lexiconModalTier = elements.lexiconModalTier || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-tier') : null);
-    this.lexiconModalSrs = elements.lexiconModalSrs || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-srs') : null);
-    this.lexiconModalBody = elements.lexiconModalBody || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-body') : null);
-    this.lexiconModalCloseBtn = elements.lexiconModalCloseBtn || (typeof document !== 'undefined' ? document.getElementById('lexicon-modal-close-btn') : null);
-    this.deckWordsScroll = elements.deckWordsScroll || (typeof document !== 'undefined' ? document.getElementById('deck-words-scroll') : null);
-    this.deckFilters = elements.deckFilters || (typeof document !== 'undefined' ? document.getElementById('deck-filters') : null);
-    this.deckFilterBtns = elements.deckFilterBtns || (typeof document !== 'undefined' ? document.querySelectorAll('.deck-filter-btn') : []);
-    this.currentDeckFilter = 'all';
-    this.lexiconViewMode = 'discovered';
-    this.lexiconSearchQuery = '';
-    this.lexiconSortBy = 'rank';
-    this.lexiconRarityFilter = 'all';
-    this.lexiconMasteryFilter = 'all';
-    this.currentGameState = null;
-    this.getWordMetaFn = null;
+    const LVClass = elements.lexiconViewClass || _LexiconView || (typeof LexiconView !== 'undefined' ? LexiconView : null);
+    this.lexiconView = elements.lexiconView || (LVClass
+      ? new LVClass(elements, {
+          getDoc: () => this._getDoc(),
+          escapeHtml: (v) => this._escapeHtml(v)
+        })
+      : null);
     this.pb15s = elements.pb15s || (typeof document !== 'undefined' ? document.getElementById('pb-15s') : null);
     this.pb15sDate = elements.pb15sDate || (typeof document !== 'undefined' ? document.getElementById('pb-15s-date') : null);
     this.pb30s = elements.pb30s || (typeof document !== 'undefined' ? document.getElementById('pb-30s') : null);
@@ -11033,6 +11551,37 @@ class ModalView {
     this.nextTestBtnLabel = elements.nextTestBtnLabel || (typeof document !== 'undefined' ? document.getElementById('next-test-btn-label') : null);
     this.nextTestBtnHint = elements.nextTestBtnHint || (typeof document !== 'undefined' ? document.getElementById('next-test-btn-hint') : null);
   }
+  get deckUnlockedCount() { return this.lexiconView ? this.lexiconView.deckUnlockedCount : null; }
+  set deckUnlockedCount(v) { if (this.lexiconView) this.lexiconView.deckUnlockedCount = v; }
+  get lexiconDiscoveredPct() { return this.lexiconView ? this.lexiconView.lexiconDiscoveredPct : null; }
+  set lexiconDiscoveredPct(v) { if (this.lexiconView) this.lexiconView.lexiconDiscoveredPct = v; }
+  get lexiconProgressBar() { return this.lexiconView ? this.lexiconView.lexiconProgressBar : null; }
+  set lexiconProgressBar(v) { if (this.lexiconView) this.lexiconView.lexiconProgressBar = v; }
+  get deckWordsScroll() { return this.lexiconView ? this.lexiconView.deckWordsScroll : null; }
+  set deckWordsScroll(v) { if (this.lexiconView) this.lexiconView.deckWordsScroll = v; }
+  get lexiconWordModal() { return this.lexiconView ? this.lexiconView.lexiconWordModal : null; }
+  set lexiconWordModal(v) { if (this.lexiconView) this.lexiconView.lexiconWordModal = v; }
+  get lexiconModalWord() { return this.lexiconView ? this.lexiconView.lexiconModalWord : null; }
+  get lexiconModalRank() { return this.lexiconView ? this.lexiconView.lexiconModalRank : null; }
+  get lexiconModalTier() { return this.lexiconView ? this.lexiconView.lexiconModalTier : null; }
+  get lexiconModalSrs() { return this.lexiconView ? this.lexiconView.lexiconModalSrs : null; }
+  get lexiconModalBody() { return this.lexiconView ? this.lexiconView.lexiconModalBody : null; }
+  get currentDeckFilter() { return this.lexiconView ? this.lexiconView.currentDeckFilter : 'all'; }
+  set currentDeckFilter(v) { if (this.lexiconView) this.lexiconView.currentDeckFilter = v; }
+  get lexiconViewMode() { return this.lexiconView ? this.lexiconView.lexiconViewMode : 'discovered'; }
+  set lexiconViewMode(v) { if (this.lexiconView) this.lexiconView.lexiconViewMode = v; }
+  get lexiconSearchQuery() { return this.lexiconView ? this.lexiconView.lexiconSearchQuery : ''; }
+  set lexiconSearchQuery(v) { if (this.lexiconView) this.lexiconView.lexiconSearchQuery = v; }
+  get lexiconSortBy() { return this.lexiconView ? this.lexiconView.lexiconSortBy : 'rank'; }
+  set lexiconSortBy(v) { if (this.lexiconView) this.lexiconView.lexiconSortBy = v; }
+  get lexiconRarityFilter() { return this.lexiconView ? this.lexiconView.lexiconRarityFilter : 'all'; }
+  set lexiconRarityFilter(v) { if (this.lexiconView) this.lexiconView.lexiconRarityFilter = v; }
+  get lexiconMasteryFilter() { return this.lexiconView ? this.lexiconView.lexiconMasteryFilter : 'all'; }
+  set lexiconMasteryFilter(v) { if (this.lexiconView) this.lexiconView.lexiconMasteryFilter = v; }
+  get currentGameState() { return this.lexiconView ? this.lexiconView.currentGameState : this._currentGameState; }
+  set currentGameState(v) { this._currentGameState = v; if (this.lexiconView) this.lexiconView.currentGameState = v; }
+  get getWordMetaFn() { return this.lexiconView ? this.lexiconView.getWordMetaFn : this._getWordMetaFn; }
+  set getWordMetaFn(v) { this._getWordMetaFn = v; if (this.lexiconView) this.lexiconView.getWordMetaFn = v; }
   _getDoc() {
     if (this.statsModal && this.statsModal.ownerDocument) return this.statsModal.ownerDocument;
     if (this.resultsSection && this.resultsSection.ownerDocument) return this.resultsSection.ownerDocument;
@@ -11183,9 +11732,8 @@ class ModalView {
     this.switchStatsTab(defaultTab);
   }
   closeStatsModal() {
-    if (this._lexiconSearchTimer) {
-      clearTimeout(this._lexiconSearchTimer);
-      this._lexiconSearchTimer = null;
+    if (this.lexiconView) {
+      this.lexiconView.cancelPendingSearch();
     }
     this.closeLexiconWordModal();
     if (this.statsModal) {
@@ -11389,320 +11937,22 @@ class ModalView {
     }
   }
   isLexiconWordModalOpen() {
-    const doc = this._getDoc();
-    const modal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
-    return Boolean(modal && modal.style.display === 'flex');
+    return this.lexiconView ? this.lexiconView.isWordModalOpen() : false;
   }
   setupDeckFilters() {
-    const doc = this._getDoc();
-    const patternBtns = (this.deckFilterBtns && this.deckFilterBtns.length > 0)
-      ? this.deckFilterBtns
-      : (doc && typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('.deck-filter-btn') : []);
-    if (patternBtns && patternBtns.length > 0) {
-      patternBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-          patternBtns.forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.currentDeckFilter = btn.dataset.filter || 'all';
-          this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-        });
-      });
-    }
-    this.setupLexiconControls();
+    if (this.lexiconView) this.lexiconView.setupFilters();
   }
   setupLexiconControls() {
-    const doc = this._getDoc();
-    const modeDiscovered = this.lexiconModeDiscoveredBtn || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-mode-discovered') : null);
-    const modeAll = this.lexiconModeAllBtn || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-mode-all') : null);
-    if (modeDiscovered) {
-      modeDiscovered.addEventListener('click', () => {
-        this.lexiconViewMode = 'discovered';
-        modeDiscovered.classList.add('active');
-        if (modeAll) modeAll.classList.remove('active');
-        this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-      });
-    }
-    if (modeAll) {
-      modeAll.addEventListener('click', () => {
-        this.lexiconViewMode = 'all';
-        modeAll.classList.add('active');
-        if (modeDiscovered) modeDiscovered.classList.remove('active');
-        this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-      });
-    }
-    const searchInput = this.lexiconSearchInput || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-search-input') : null);
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        this.lexiconSearchQuery = ((e && e.target && e.target.value) || searchInput.value || '').trim().toLowerCase();
-        if (this._lexiconSearchTimer) clearTimeout(this._lexiconSearchTimer);
-        this._lexiconSearchTimer = setTimeout(() => {
-          this._lexiconSearchTimer = null;
-          this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-        }, 120);
-      });
-    }
-    const sortSelect = this.lexiconSortSelect || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-sort-select') : null);
-    if (sortSelect) {
-      sortSelect.addEventListener('change', (e) => {
-        this.lexiconSortBy = ((e && e.target && e.target.value) || sortSelect.value || 'rank');
-        this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-      });
-    }
-    const rarityBtns = (this.lexiconRarityBtns && this.lexiconRarityBtns.length > 0)
-      ? this.lexiconRarityBtns
-      : (doc && typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('.lexicon-rarity-btn') : []);
-    if (rarityBtns && rarityBtns.length > 0) {
-      rarityBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-          rarityBtns.forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.lexiconRarityFilter = btn.dataset.rarity || 'all';
-          this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-        });
-      });
-    }
-    const masteryBtns = (this.lexiconMasteryBtns && this.lexiconMasteryBtns.length > 0)
-      ? this.lexiconMasteryBtns
-      : (doc && typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('.lexicon-mastery-btn') : []);
-    if (masteryBtns && masteryBtns.length > 0) {
-      masteryBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-          masteryBtns.forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.lexiconMasteryFilter = btn.dataset.mastery || 'all';
-          this.renderDeckExplorer(this.currentGameState, this.currentDeckFilter, this.getWordMetaFn);
-        });
-      });
-    }
-    const closeBtn = this.lexiconModalCloseBtn || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-close-btn') : null);
-    if (closeBtn) {
-      closeBtn.addEventListener('click', () => this.closeLexiconWordModal());
-    }
-    const wordModal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
-    if (wordModal) {
-      wordModal.addEventListener('click', (e) => {
-        if (e.target === wordModal) {
-          this.closeLexiconWordModal();
-        }
-      });
-    }
+    if (this.lexiconView) this.lexiconView.setupControls();
   }
   _computeWordTelemetry(rank, meta, gameState, unlockedSet) {
-    const isDiscovered = unlockedSet ? unlockedSet.has(rank) : true;
-    const st = (gameState && gameState.wordStats && gameState.wordStats[rank]) || {};
-    const seen = st.seen ?? st.timesSeen ?? 0;
-    const avgWpm = Math.round(st.avgWpm ?? st.lastWpm ?? 0);
-    const lastWpm = Math.round(st.lastWpm ?? st.avgWpm ?? 0);
-    const bestWpm = Math.round(st.bestWpm > 0 ? st.bestWpm : Math.max(avgWpm, lastWpm));
-    const cleanHits = st.streak ?? st.cleanHits ?? 0;
-    const bestStreak = Math.max(st.bestStreak || 0, cleanHits);
-    const fixedErr = st.totalFixedErr ?? Math.round(st.fixedErr || 0);
-    const unfixedErr = st.totalUnfixedErr ?? Math.round(st.unfixedErr || 0);
-    const activeErrWeight = (st.unfixedErr || 0) + (st.fixedErr || 0) || (st.errorCount || 0);
-    const totalErrors = fixedErr + unfixedErr;
-    const accuracy = seen > 0
-      ? Math.max(0, Math.min(100, Math.round(((seen - Math.min(seen, totalErrors)) / seen) * 100)))
-      : 100;
-    const targetWpm = (gameState && gameState.targetWpm) || 40;
-    let srsKey = 'new';
-    let srsBadge = '🌱';
-    let srsTitle = 'New Discovery';
-    if (activeErrWeight > 0 || (avgWpm > 0 && avgWpm < targetWpm)) {
-      srsKey = 'practicing';
-      srsBadge = '⚠️';
-      srsTitle = 'Practicing (Needs Rhythm)';
-    } else if (cleanHits >= 4) {
-      srsKey = 'mastered';
-      srsBadge = '⭐';
-      srsTitle = 'Mastered';
-    } else if (cleanHits >= 1) {
-      srsKey = 'flow';
-      srsBadge = '⚡';
-      srsTitle = 'In Flow';
-    }
-    const tierCode = (meta && meta.tier)
-      ? String(meta.tier).toUpperCase()
-      : (rank <= 40 ? 'STARTER' : rank <= 300 ? 'COMMON' : rank <= 600 ? 'UNCOMMON' : rank <= 850 ? 'RARE' : 'EPIC');
-    return {
-      rank,
-      isDiscovered,
-      seen,
-      avgWpm,
-      lastWpm,
-      bestWpm,
-      cleanHits,
-      bestStreak,
-      fixedErr,
-      unfixedErr,
-      totalErrors,
-      accuracy,
-      srsKey,
-      srsBadge,
-      srsTitle,
-      tierCode
-    };
+    return this.lexiconView ? this.lexiconView.computeWordTelemetry(rank, meta, gameState, unlockedSet) : null;
   }
   openLexiconWordModal(rank, meta, tel, gameState) {
-    const doc = this._getDoc();
-    const modal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
-    if (!modal || !meta || !tel) return;
-    const wordEl = this.lexiconModalWord || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-word') : null);
-    const rankEl = this.lexiconModalRank || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-rank') : null);
-    const tierEl = this.lexiconModalTier || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-tier') : null);
-    const srsEl = this.lexiconModalSrs || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-srs') : null);
-    const bodyEl = this.lexiconModalBody || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-modal-body') : null);
-    const tierName = meta.tierName || tel.tierCode;
-    const tierColor = meta.tierColor || 'var(--main-color)';
-    if (wordEl) {
-      wordEl.textContent = tel.isDiscovered ? meta.word : '???';
-      wordEl.style.color = tel.isDiscovered ? 'var(--text-color)' : 'var(--sub-color)';
-    }
-    if (rankEl) {
-      rankEl.textContent = `#${rank}`;
-    }
-    if (tierEl) {
-      tierEl.textContent = tierName;
-      tierEl.style.color = tierColor;
-      tierEl.style.borderColor = tierColor;
-    }
-    if (srsEl) {
-      srsEl.textContent = tel.isDiscovered ? `${tel.srsBadge} ${tel.srsTitle}` : '🔒 Undiscovered';
-    }
-    if (bodyEl) {
-      if (!tel.isDiscovered) {
-        const safeTierName = this._escapeHtml(tierName);
-        const safeTierColor = this._escapeHtml(tierColor);
-        const safeBucketName = this._escapeHtml(meta.bucketName || 'Motor Pattern');
-        bodyEl.innerHTML = `
-          <div class="lexicon-mystery-panel">
-            <div class="lexicon-mystery-title">🔒 UNDISCOVERED LEXICON ENTRY</div>
-            <div class="lexicon-mystery-desc">
-              This word sits at <strong>Rank #${rank}</strong> in the <strong>${safeTierName}</strong> tier (${meta.word ? meta.word.length : '?'} letters • ${safeBucketName}).
-              Build flow streaks in Flow Mode to incubate and hatch <strong>${safeTierName} Eggs</strong> to unlock it!
-            </div>
-            <div class="lexicon-stats-grid" style="margin-top: 10px;">
-              <div class="lexicon-stat-box">
-                <span class="lexicon-stat-label">Rarity Tier</span>
-                <span class="lexicon-stat-val" style="color: ${safeTierColor};">${safeTierName}</span>
-              </div>
-              <div class="lexicon-stat-box">
-                <span class="lexicon-stat-label">Progression Rank</span>
-                <span class="lexicon-stat-val">#${rank} / 1,000</span>
-              </div>
-              <div class="lexicon-stat-box">
-                <span class="lexicon-stat-label">Word Length</span>
-                <span class="lexicon-stat-val">${meta.word ? meta.word.length : '?'} Letters</span>
-              </div>
-              <div class="lexicon-stat-box">
-                <span class="lexicon-stat-label">Base XP Value</span>
-                <span class="lexicon-stat-val">+${meta.reward || 15} XP</span>
-              </div>
-            </div>
-          </div>
-        `;
-      } else {
-        const w = String(meta.word || '').toLowerCase();
-        const leftSet = new Set('qwertasdfgzxcvb'.split(''));
-        let leftCount = 0;
-        let rightCount = 0;
-        for (const ch of w) {
-          if (leftSet.has(ch)) leftCount++;
-          else if (/[a-z]/.test(ch)) rightCount++;
-        }
-        const ledgerMap = (gameState && gameState.bigramLedger && typeof gameState.bigramLedger === 'object')
-          ? gameState.bigramLedger
-          : {};
-        const bigramPills = [];
-        for (let i = 0; i < w.length - 1; i++) {
-          const bg = w.slice(i, i + 2);
-          const rawM = ledgerMap[bg];
-          const mVal = typeof rawM === 'number' ? rawM : (rawM && typeof rawM.m === 'number' ? rawM.m : null);
-          let bgColor = 'var(--sub-color)';
-          let bgStatus = 'Unseen';
-          if (mVal !== null) {
-            const pct = Math.round(mVal * 100);
-            if (mVal >= 0.75) {
-              bgColor = '#34d399';
-              bgStatus = `${pct}% Strong`;
-            } else if (mVal <= 0.45) {
-              bgColor = '#f43f5e';
-              bgStatus = `${pct}% Weak`;
-            } else {
-              bgColor = '#fbbf24';
-              bgStatus = `${pct}% Developing`;
-            }
-          }
-          bigramPills.push(`
-            <div class="lexicon-bigram-chip" style="border-color: ${bgColor};">
-              <span class="lexicon-bigram-pair">${this._escapeHtml(w[i])}→${this._escapeHtml(w[i + 1])}</span>
-              <span class="lexicon-bigram-score" style="color: ${bgColor};">${bgStatus}</span>
-            </div>
-          `);
-        }
-        const safeBucketColor = this._escapeHtml(meta.bucketColor || 'var(--main-color)');
-        const safeBucketBorder = this._escapeHtml(meta.bucketColor || 'var(--border-color)');
-        const safeBucketLabel = this._escapeHtml(meta.bucketTag || meta.bucketName || 'Home Core');
-        bodyEl.innerHTML = `
-          <div class="lexicon-stats-section-title">// LIFETIME TELEMETRY</div>
-          <div class="lexicon-stats-grid">
-            <div class="lexicon-stat-box highlight">
-              <span class="lexicon-stat-label">Personal Best (Peak)</span>
-              <span class="lexicon-stat-val" style="color: var(--main-color);">${tel.seen > 0 ? `${tel.bestWpm} WPM` : '--'}</span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Average Pace</span>
-              <span class="lexicon-stat-val">${tel.seen > 0 ? `${tel.avgWpm} WPM` : '--'}</span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Last Pace</span>
-              <span class="lexicon-stat-val">${tel.seen > 0 ? `${tel.lastWpm} WPM` : '--'}</span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Word Accuracy</span>
-              <span class="lexicon-stat-val" style="color: ${tel.accuracy >= 95 ? '#34d399' : tel.accuracy >= 80 ? '#fbbf24' : '#f43f5e'};">${tel.seen > 0 ? `${tel.accuracy}%` : '100%'}</span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Times Seen</span>
-              <span class="lexicon-stat-val">${tel.seen}</span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Clean Streak</span>
-              <span class="lexicon-stat-val">${tel.cleanHits} <span style="font-size: 10px; color: var(--sub-color);">(Best: ${tel.bestStreak})</span></span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Fixed Errors</span>
-              <span class="lexicon-stat-val">${tel.fixedErr}</span>
-            </div>
-            <div class="lexicon-stat-box">
-              <span class="lexicon-stat-label">Unfixed Errors</span>
-              <span class="lexicon-stat-val" style="color: ${tel.unfixedErr > 0 ? '#f43f5e' : 'var(--text-color)'};">${tel.unfixedErr}</span>
-            </div>
-          </div>
-          <div class="lexicon-stats-section-title" style="margin-top: 12px;">// WORD BREAKDOWN & BIOMECHANICS</div>
-          <div class="lexicon-breakdown-row">
-            <span class="lexicon-breakdown-pill" style="border-color: ${safeBucketBorder}; color: ${safeBucketColor};">
-              ${safeBucketLabel}
-            </span>
-            <span class="lexicon-breakdown-pill">Length: ${w.length} chars</span>
-            <span class="lexicon-breakdown-pill">Hands: ${leftCount}L / ${rightCount}R</span>
-            <span class="lexicon-breakdown-pill">Reward: +${meta.reward || 8} XP</span>
-          </div>
-          ${bigramPills.length > 0 ? `
-            <div class="lexicon-bigrams-wrap">
-              ${bigramPills.join('')}
-            </div>
-          ` : ''}
-        `;
-      }
-    }
-    modal.style.display = 'flex';
+    if (this.lexiconView) this.lexiconView.openWordModal(rank, meta, tel, gameState);
   }
   closeLexiconWordModal() {
-    const doc = this._getDoc();
-    const modal = this.lexiconWordModal || (doc && typeof doc.getElementById === 'function' ? doc.getElementById('lexicon-word-modal') : null);
-    if (modal) {
-      modal.style.display = 'none';
-    }
+    if (this.lexiconView) this.lexiconView.closeWordModal();
   }
   renderFlowStats(gameState, bucketStats, getWordMetaFn, storageService = null, onSelectFlowRun = null) {
     if (!gameState) return;
@@ -11818,152 +12068,9 @@ class ModalView {
     this.renderDeckExplorer(gameState, this.currentDeckFilter || 'all', getWordMetaFn);
   }
   renderDeckExplorer(gameState, filter = 'all', getWordMetaFn) {
-    if (!this.deckWordsScroll || !gameState) return;
-    if (filter) this.currentDeckFilter = filter;
-    if (getWordMetaFn) this.getWordMetaFn = getWordMetaFn;
-    const metaFn = getWordMetaFn || this.getWordMetaFn;
-    this.deckWordsScroll.innerHTML = '';
-    this._deckEntriesByRank = new Map();
-    this._deckGameState = gameState;
-    this._bindDeckCardClicks();
-    const unlocked = gameState.unlockedRanks || [1];
-    const unlockedSet = new Set(unlocked);
-    const discoveredPctStr = `${((unlocked.length / 1000) * 100).toFixed(1)}%`;
-    if (this.deckUnlockedCount) this.deckUnlockedCount.textContent = unlocked.length;
-    if (this.lexiconDiscoveredPct) this.lexiconDiscoveredPct.textContent = discoveredPctStr;
-    if (this.lexiconProgressBar) this.lexiconProgressBar.style.width = discoveredPctStr;
-    let baseRanks;
-    if (this.lexiconViewMode === 'all') {
-      baseRanks = [];
-      for (let r = 1; r <= 1000; r++) baseRanks.push(r);
-    } else {
-      baseRanks = unlocked.slice();
+    if (this.lexiconView) {
+      this.lexiconView.render(gameState, filter, getWordMetaFn);
     }
-    const patternFilter = this.currentDeckFilter || 'all';
-    const rarityFilter = this.lexiconRarityFilter || 'all';
-    const masteryFilter = this.lexiconMasteryFilter || 'all';
-    const query = (this.lexiconSearchQuery || '').trim().toLowerCase();
-    const rankQuery = /^#?\d+$/.test(query) ? query.replace('#', '') : '';
-    const rankMatches = (rank) => rankQuery !== '' && String(rank).startsWith(rankQuery);
-    const entries = [];
-    for (let i = 0; i < baseRanks.length; i++) {
-      const rank = baseRanks[i];
-      const meta = metaFn ? metaFn(rank) : null;
-      if (!meta) continue;
-      const isDiscovered = unlockedSet.has(rank);
-      if (patternFilter !== 'all') {
-        const matchesPattern = meta.bucketId === patternFilter || (Array.isArray(meta.tags) && meta.tags.includes(patternFilter));
-        if (!matchesPattern) continue;
-      }
-      if (masteryFilter !== 'all' && !isDiscovered) continue;
-      if (query && isDiscovered && !rankMatches(rank)
-        && !String(meta.word || '').toLowerCase().includes(query)) continue;
-      const tel = this._computeWordTelemetry(rank, meta, gameState, unlockedSet);
-      if (rarityFilter !== 'all') {
-        if (tel.tierCode !== rarityFilter && String(meta.tierName || '').toUpperCase() !== rarityFilter) {
-          continue;
-        }
-      }
-      if (masteryFilter !== 'all') {
-        if (!tel.isDiscovered || tel.srsKey !== masteryFilter) {
-          continue;
-        }
-      }
-      if (query) {
-        if (!tel.isDiscovered) {
-          const tierMatch = String(meta.tierName || '').toLowerCase() === query
-            || String(tel.tierCode || '').toLowerCase() === query;
-          if (!rankMatches(rank) && !tierMatch) continue;
-        }
-      }
-      entries.push({ rank, meta, tel });
-    }
-    const sortBy = this.lexiconSortBy || 'rank';
-    entries.sort((a, b) => {
-      if (sortBy === 'rank') {
-        return a.rank - b.rank;
-      }
-      if (a.tel.isDiscovered !== b.tel.isDiscovered) {
-        return a.tel.isDiscovered ? -1 : 1;
-      }
-      if (sortBy === 'wpm_desc') {
-        return (b.tel.avgWpm - a.tel.avgWpm) || (b.tel.bestWpm - a.tel.bestWpm) || (a.rank - b.rank);
-      }
-      if (sortBy === 'wpm_asc') {
-        const aSeen = a.tel.seen > 0 ? 1 : 0;
-        const bSeen = b.tel.seen > 0 ? 1 : 0;
-        if (aSeen !== bSeen) return bSeen - aSeen;
-        return (a.tel.avgWpm - b.tel.avgWpm) || (a.rank - b.rank);
-      }
-      if (sortBy === 'acc_desc') {
-        return (b.tel.accuracy - a.tel.accuracy) || (b.tel.seen - a.tel.seen) || (a.rank - b.rank);
-      }
-      if (sortBy === 'acc_asc') {
-        const aSeen = a.tel.seen > 0 ? 1 : 0;
-        const bSeen = b.tel.seen > 0 ? 1 : 0;
-        if (aSeen !== bSeen) return bSeen - aSeen;
-        return (a.tel.accuracy - b.tel.accuracy) || (b.tel.totalErrors - a.tel.totalErrors) || (a.rank - b.rank);
-      }
-      if (sortBy === 'seen_desc') {
-        return (b.tel.seen - a.tel.seen) || (a.rank - b.rank);
-      }
-      return a.rank - b.rank;
-    });
-    if (entries.length === 0) {
-      this.deckWordsScroll.innerHTML = `<span style="color: var(--sub-color); font-size: 12px; padding: 10px;">No words match the active Lexicon filters.</span>`;
-      return;
-    }
-    const doc = this._getDoc();
-    if (!doc) return;
-    const fragment = doc.createDocumentFragment();
-    entries.forEach((entry) => {
-      const { rank, meta, tel } = entry;
-      this._deckEntriesByRank.set(String(rank), entry);
-      const chip = doc.createElement('div');
-      chip.dataset.rank = String(rank);
-      const tierName = meta.tierName || tel.tierCode;
-      const tierColor = meta.tierColor || 'var(--sub-color)';
-      const safeTierName = this._escapeHtml(tierName);
-      const safeTierColor = this._escapeHtml(tierColor);
-      if (!tel.isDiscovered) {
-        chip.className = 'deck-word-chip lexicon-word-card undiscovered';
-        chip.style.borderColor = tierColor;
-        chip.title = `Rank #${rank} • ${tierName} Tier (Undiscovered — Click for Rarity Tier Hunt info)`;
-        chip.innerHTML = `
-          <span class="lexicon-chip-rank">#${rank}</span>
-          <strong class="lexicon-chip-mystery">???</strong>
-          <span class="deck-chip-tier" style="font-size: 9px; color: ${safeTierColor}; text-transform: uppercase; font-weight: 700;">${safeTierName}</span>
-        `;
-      } else {
-        chip.className = 'deck-word-chip lexicon-word-card discovered';
-        chip.style.borderColor = meta.bucketColor || 'var(--border-color)';
-        chip.title = `#${rank} ${meta.word} • ${tierName} • ${meta.bucketName || 'Pattern'} • ${tel.srsTitle} • Avg: ${tel.avgWpm} WPM • Acc: ${tel.accuracy}% • Seen: ${tel.seen}`;
-        const statPill = tel.seen > 0
-          ? `<span class="lexicon-chip-stat">${tel.avgWpm} WPM · ${tel.accuracy}%</span>`
-          : `<span class="lexicon-chip-stat unseen">Unseen</span>`;
-        chip.innerHTML = `
-          <span class="lexicon-chip-rank">#${rank}</span>
-          <span class="deck-chip-srs">${tel.srsBadge}</span>
-          <strong style="color: var(--text-color);">${this._escapeHtml(meta.word)}</strong>
-          <span class="deck-chip-tag" style="font-size: 10px; color: ${this._escapeHtml(meta.bucketColor || 'var(--main-color)')}; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px;">${this._escapeHtml(meta.bucketTag || meta.bucketId || '')}</span>
-          ${statPill}
-          <span class="deck-chip-tier" style="font-size: 9px; color: ${safeTierColor}; text-transform: uppercase; font-weight: 700;">${safeTierName}</span>
-        `;
-      }
-      fragment.appendChild(chip);
-    });
-    this.deckWordsScroll.appendChild(fragment);
-  }
-  _bindDeckCardClicks() {
-    if (this._deckClicksBoundTo === this.deckWordsScroll) return;
-    this._deckClicksBoundTo = this.deckWordsScroll;
-    this.deckWordsScroll.addEventListener('click', (e) => {
-      const chip = e.target && e.target.closest ? e.target.closest('.deck-word-chip') : null;
-      const entry = chip && this._deckEntriesByRank ? this._deckEntriesByRank.get(chip.dataset.rank) : null;
-      if (entry) {
-        this.openLexiconWordModal(entry.rank, entry.meta, entry.tel, this._deckGameState);
-      }
-    });
   }
   renderClassicStats(stats, onSelectClassicTest = null) {
     if (onSelectClassicTest) {
@@ -12472,6 +12579,360 @@ if (typeof window !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { KeyboardController };
 }
+class ZenFocusController {
+  constructor(options = {}) {
+    this.getDoc = options.getDoc || (() => (typeof document !== 'undefined' ? document : null));
+    this.isZenActive = false;
+    this.zenTimer = null;
+    this._boundMouseMoveDoc = null;
+    this._onMouseMove = null;
+    this._zenMouseStartTime = null;
+    this._zenMouseLastTime = null;
+    this._zenMouseLastX = null;
+    this._zenMouseLastY = null;
+    this._zenMouseDistance = 0;
+    this._zenMouseResetTimer = null;
+  }
+  attach(doc = null) {
+    const targetDoc = doc || this.getDoc();
+    if (!targetDoc || typeof targetDoc.addEventListener !== 'function') return;
+    if (this._boundMouseMoveDoc === targetDoc && this._onMouseMove) return;
+    this.detach();
+    this._boundMouseMoveDoc = targetDoc;
+    this._onMouseMove = (e) => {
+      this.handleMouseMove(e);
+    };
+    targetDoc.addEventListener('mousemove', this._onMouseMove);
+  }
+  detach() {
+    if (this._onMouseMove && this._boundMouseMoveDoc && typeof this._boundMouseMoveDoc.removeEventListener === 'function') {
+      this._boundMouseMoveDoc.removeEventListener('mousemove', this._onMouseMove);
+    }
+    this._onMouseMove = null;
+    this._boundMouseMoveDoc = null;
+  }
+  activate() {
+    this._resetMouseTracker();
+    if (this.isZenActive) return;
+    this.isZenActive = true;
+    const doc = this.getDoc();
+    if (doc) {
+      const appEl = (typeof doc.getElementById === 'function') ? (doc.getElementById('app') || doc.body) : doc.body;
+      if (appEl && appEl.classList) appEl.classList.add('zen-active');
+    }
+  }
+  deactivate() {
+    this._resetMouseTracker();
+    if (this.zenTimer) {
+      clearTimeout(this.zenTimer);
+      this.zenTimer = null;
+    }
+    if (!this.isZenActive) return;
+    this.isZenActive = false;
+    const doc = this.getDoc();
+    if (doc) {
+      const appEl = (typeof doc.getElementById === 'function') ? (doc.getElementById('app') || doc.body) : doc.body;
+      if (appEl && appEl.classList) appEl.classList.remove('zen-active');
+    }
+  }
+  onTypingActivity() {
+    this._resetMouseTracker();
+    this.activate();
+    if (this.zenTimer) clearTimeout(this.zenTimer);
+    this.zenTimer = setTimeout(() => {
+      this.deactivate();
+    }, 1000);
+  }
+  handleMouseMove(e) {
+    if (!this.isZenActive) {
+      this._resetMouseTracker();
+      return;
+    }
+    const now = (e && typeof e.timeStamp === 'number' && e.timeStamp > 0) ? e.timeStamp : Date.now();
+    const x = (e && typeof e.clientX === 'number') ? e.clientX : null;
+    const y = (e && typeof e.clientY === 'number') ? e.clientY : null;
+    if (this._zenMouseLastTime && (now - this._zenMouseLastTime > 300)) {
+      this._resetMouseTracker();
+    }
+    if (!this._zenMouseStartTime) {
+      this._zenMouseStartTime = now;
+      this._zenMouseLastTime = now;
+      this._zenMouseLastX = x;
+      this._zenMouseLastY = y;
+      this._zenMouseDistance = 0;
+      this._scheduleMouseReset();
+      return;
+    }
+    this._zenMouseLastTime = now;
+    if (x !== null && y !== null && this._zenMouseLastX !== null && this._zenMouseLastY !== null) {
+      const dx = x - this._zenMouseLastX;
+      const dy = y - this._zenMouseLastY;
+      this._zenMouseDistance += Math.hypot(dx, dy);
+      this._zenMouseLastX = x;
+      this._zenMouseLastY = y;
+    }
+    this._scheduleMouseReset();
+    const elapsed = now - this._zenMouseStartTime;
+    const hasCoordinates = (x !== null && y !== null);
+    const meetsDistance = !hasCoordinates || this._zenMouseDistance >= 30;
+    if ((elapsed >= 250 && meetsDistance) || (elapsed >= 100 && this._zenMouseDistance >= 120)) {
+      this._resetMouseTracker();
+      this.deactivate();
+    }
+  }
+  _scheduleMouseReset() {
+    if (this._zenMouseResetTimer) {
+      clearTimeout(this._zenMouseResetTimer);
+    }
+    this._zenMouseResetTimer = setTimeout(() => {
+      this._resetMouseTracker();
+    }, 300);
+  }
+  _resetMouseTracker() {
+    if (this._zenMouseResetTimer) {
+      clearTimeout(this._zenMouseResetTimer);
+      this._zenMouseResetTimer = null;
+    }
+    this._zenMouseStartTime = null;
+    this._zenMouseLastTime = null;
+    this._zenMouseLastX = null;
+    this._zenMouseLastY = null;
+    this._zenMouseDistance = 0;
+  }
+  destroy() {
+    this.detach();
+    this.deactivate();
+  }
+}
+if (typeof window !== 'undefined') {
+  window.ZenFocusController = ZenFocusController;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { ZenFocusController };
+}
+class RecapController {
+  constructor(deps = {}) {
+    this.getMode = deps.getMode || (() => 'flow');
+    this.getSessionModel = deps.getSessionModel || (() => null);
+    this.getFlowModel = deps.getFlowModel || (() => null);
+    this.getStorageService = deps.getStorageService || (() => null);
+    this.getModalView = deps.getModalView || (() => null);
+    this.getChartView = deps.getChartView || (() => null);
+    this.getStageView = deps.getStageView || (() => null);
+    this.getNestView = deps.getNestView || (() => null);
+    this.getActiveModsSnapshot = deps.getActiveModsSnapshot || (() => ({}));
+    this.stopGhostPacer = deps.stopGhostPacer || (() => {});
+    this.resetTest = deps.resetTest || (() => {});
+    this.isFlowRecapVisible = false;
+    this.isClassicRecapVisible = false;
+    this.activeRecapRun = null;
+    this.activeClassicRecapRun = null;
+    this.lastFlowRunEndTime = 0;
+    this.afkRecapTriggered = false;
+  }
+  resetSessionFlags() {
+    this.isFlowRecapVisible = false;
+    this.isClassicRecapVisible = false;
+    this.activeClassicRecapRun = null;
+    this.lastFlowRunEndTime = 0;
+    this.afkRecapTriggered = false;
+  }
+  resetRpgState() {
+    this.activeRecapRun = null;
+    this.lastFlowRunEndTime = 0;
+    this.afkRecapTriggered = false;
+    const nestView = this.getNestView();
+    if (nestView && nestView.updateFlowRecapPill) {
+      nestView.updateFlowRecapPill(null);
+    }
+  }
+  finalizeActiveFlowRun() {
+    const sessionModel = this.getSessionModel();
+    const storageService = this.getStorageService();
+    if (sessionModel && sessionModel.flowRun && sessionModel.endFlowRun) {
+      const gameSave = (storageService && storageService.getGameSave) ? storageService.getGameSave() : {};
+      const unlockedCount = (gameSave.unlockedRanks || [1]).length;
+      const completedRun = sessionModel.endFlowRun(unlockedCount);
+      if (completedRun) {
+        this.handleFlowRunCompleted(completedRun);
+      }
+    }
+  }
+  handleFlowRunCompleted(completedRun) {
+    if (!completedRun) return;
+    if (!completedRun.mods) {
+      completedRun.mods = this.getActiveModsSnapshot('flow');
+    }
+    const storageService = this.getStorageService();
+    const saved = (storageService && storageService.recordFlowRun)
+      ? storageService.recordFlowRun(completedRun)
+      : completedRun;
+    this.activeRecapRun = saved;
+    this.lastFlowRunEndTime = Date.now();
+    this.afkRecapTriggered = false;
+    const nestView = this.getNestView();
+    if (nestView && nestView.updateFlowRecapPill && this.getMode() === 'flow') {
+      nestView.updateFlowRecapPill(saved);
+    }
+  }
+  openFlowRecap(isAfk = false, customRun = null) {
+    const mode = this.getMode();
+    if (mode !== 'flow' && !customRun) return false;
+    const sessionModel = this.getSessionModel();
+    if (!isAfk && !customRun && sessionModel && sessionModel.flowRun) {
+      this.finalizeActiveFlowRun();
+    }
+    const storageService = this.getStorageService();
+    const runToDisplay = customRun
+      || this.activeRecapRun
+      || (sessionModel && sessionModel.lastCompletedFlowRun)
+      || (storageService && storageService.getLastFlowRun ? storageService.getLastFlowRun() : null);
+    if (!runToDisplay) return false;
+    this.activeRecapRun = runToDisplay;
+    this.isFlowRecapVisible = true;
+    this.stopGhostPacer(false);
+    const stageView = this.getStageView();
+    if (stageView && stageView.setGhostVisible) {
+      stageView.setGhostVisible(false);
+    }
+    const modalView = this.getModalView();
+    if (modalView && modalView.showFlowRecap) {
+      modalView.showFlowRecap(runToDisplay, isAfk);
+    }
+    const chartView = this.getChartView();
+    if (chartView && Array.isArray(runToDisplay.wpmHistory)) {
+      chartView.render(runToDisplay.wpmHistory);
+    }
+    return true;
+  }
+  dismissFlowRecap(isTypingWake = false) {
+    if (!this.isFlowRecapVisible) return false;
+    this.isFlowRecapVisible = false;
+    const modalView = this.getModalView();
+    if (modalView && modalView.hideClassicResults) {
+      modalView.hideClassicResults();
+    }
+    const stageView = this.getStageView();
+    const sessionModel = this.getSessionModel();
+    if (stageView) {
+      stageView.focusInput();
+      if (sessionModel) {
+        stageView.updateCaret(sessionModel.currentWordIdx, sessionModel.currentCharIdx);
+      }
+    }
+    return true;
+  }
+  toggleFlowRecap() {
+    if (this.isFlowRecapVisible) {
+      return this.dismissFlowRecap(false);
+    }
+    return this.openFlowRecap(false);
+  }
+  openClassicRecap(customRun = null) {
+    if (this.getMode() !== 'classic' && !customRun) return false;
+    const storageService = this.getStorageService();
+    const runToDisplay = customRun
+      || this.activeClassicRecapRun
+      || (storageService && storageService.getLastClassicTest ? storageService.getLastClassicTest() : null);
+    if (!runToDisplay) return false;
+    this.activeClassicRecapRun = runToDisplay;
+    this.isClassicRecapVisible = true;
+    this.stopGhostPacer(false);
+    const stageView = this.getStageView();
+    if (stageView && stageView.setGhostVisible) {
+      stageView.setGhostVisible(false);
+    }
+    const modalView = this.getModalView();
+    if (modalView && modalView.showClassicResults) {
+      modalView.showClassicResults(runToDisplay);
+    }
+    const history = (Array.isArray(runToDisplay.wpmHistory) && runToDisplay.wpmHistory.length > 0)
+      ? runToDisplay.wpmHistory
+      : this.generateFallbackWpmHistory(runToDisplay);
+    const chartView = this.getChartView();
+    if (chartView && history.length > 0) {
+      chartView.render(history);
+    }
+    return true;
+  }
+  dismissClassicRecap() {
+    if (!this.isClassicRecapVisible) return false;
+    this.isClassicRecapVisible = false;
+    this.activeClassicRecapRun = null;
+    const modalView = this.getModalView();
+    if (modalView && modalView.hideClassicResults) {
+      modalView.hideClassicResults();
+    }
+    this.resetTest();
+    return true;
+  }
+  checkAfkAutoRecap(now = Date.now()) {
+    const sessionModel = this.getSessionModel();
+    const flowModel = this.getFlowModel();
+    if (
+      (!sessionModel || !sessionModel.flowRun) &&
+      !this.isFlowRecapVisible &&
+      !this.afkRecapTriggered &&
+      this.lastFlowRunEndTime > 0
+    ) {
+      const lastActivity = Math.max(this.lastFlowRunEndTime, (flowModel && flowModel.lastKeystrokeTime) || 0);
+      if (now - lastActivity >= 7000) {
+        this.afkRecapTriggered = true;
+        this.openFlowRecap(true);
+        return true;
+      }
+    }
+    return false;
+  }
+  renderActiveRecapOnResize() {
+    const chartView = this.getChartView();
+    const storageService = this.getStorageService();
+    if (this.isClassicRecapVisible) {
+      const run = this.activeClassicRecapRun || (storageService && storageService.getLastClassicTest ? storageService.getLastClassicTest() : null);
+      const history = run
+        ? ((Array.isArray(run.wpmHistory) && run.wpmHistory.length > 0) ? run.wpmHistory : this.generateFallbackWpmHistory(run))
+        : [];
+      if (chartView && history.length > 0) {
+        chartView.render(history, chartView.hoveredPointIndex);
+      }
+      return true;
+    }
+    if (this.isFlowRecapVisible) {
+      const run = this.activeRecapRun || (storageService && storageService.getLastFlowRun ? storageService.getLastFlowRun() : null);
+      if (chartView && run && Array.isArray(run.wpmHistory)) {
+        chartView.render(run.wpmHistory, chartView.hoveredPointIndex);
+      }
+      return true;
+    }
+    return false;
+  }
+  generateFallbackWpmHistory(item) {
+    if (!item) return [];
+    const dur = Math.max(1, item.duration || 30);
+    const w = item.wpm || 0;
+    const raw = item.rawWpm ?? w;
+    const fallback = [];
+    for (let s = 1; s <= dur; s++) {
+      fallback.push({
+        second: s,
+        time: s,
+        wpm: w,
+        rawWpm: raw,
+        raw: raw,
+        burstWpm: w,
+        errors: 0,
+        fixed: 0
+      });
+    }
+    return fallback;
+  }
+}
+if (typeof window !== 'undefined') {
+  window.RecapController = RecapController;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { RecapController };
+}
 var _KeyboardController = (typeof KeyboardController !== 'undefined') ? KeyboardController : null;
 if (!_KeyboardController && typeof require !== 'undefined') {
   try {
@@ -12506,6 +12967,18 @@ var _GhostPacerModel = (typeof GhostPacerModel !== 'undefined') ? GhostPacerMode
 if (!_GhostPacerModel && typeof require !== 'undefined') {
   try {
     _GhostPacerModel = require('../models/GhostPacerModel.js').GhostPacerModel;
+  } catch (e) {}
+}
+var _ZenFocusController = (typeof ZenFocusController !== 'undefined') ? ZenFocusController : null;
+if (!_ZenFocusController && typeof require !== 'undefined') {
+  try {
+    _ZenFocusController = require('./ZenFocusController.js').ZenFocusController;
+  } catch (e) {}
+}
+var _RecapController = (typeof RecapController !== 'undefined') ? RecapController : null;
+if (!_RecapController && typeof require !== 'undefined') {
+  try {
+    _RecapController = require('./RecapController.js').RecapController;
   } catch (e) {}
 }
 class GameController {
@@ -12575,28 +13048,32 @@ class GameController {
     this.visualMomentum = 0;
     this.lastTestFinishedTime = 0;
     this.currentMode = 'flow';
-    this.isFlowRecapVisible = false;
-    this.isClassicRecapVisible = false;
-    this.activeRecapRun = null;
-    this.activeClassicRecapRun = null;
-    this.lastFlowRunEndTime = 0;
-    this.afkRecapTriggered = false;
     this.lastFlowTickTime = 0;
     this.ghostAnimId = null;
     this.ghostLastFrameTime = null;
     this.ghostPhaseTimer = null;
     this.ghostResetTimer = null;
     this._onWindowResize = null;
-    this.isZenActive = false;
-    this.zenTimer = null;
-    this._boundMouseMoveDoc = null;
-    this._onMouseMove = null;
-    this._zenMouseStartTime = null;
-    this._zenMouseLastTime = null;
-    this._zenMouseLastX = null;
-    this._zenMouseLastY = null;
-    this._zenMouseDistance = 0;
-    this._zenMouseResetTimer = null;
+    const ZFClass = deps.zenFocusControllerClass || _ZenFocusController || (typeof ZenFocusController !== 'undefined' ? ZenFocusController : null);
+    this.zenFocusController = deps.zenFocusController || (ZFClass
+      ? new ZFClass({ getDoc: () => this._getDoc() })
+      : null);
+    const RCClass = deps.recapControllerClass || _RecapController || (typeof RecapController !== 'undefined' ? RecapController : null);
+    this.recapController = deps.recapController || (RCClass
+      ? new RCClass({
+          getMode: () => this.currentMode,
+          getSessionModel: () => this.sessionModel,
+          getFlowModel: () => this.flowModel,
+          getStorageService: () => this.storageService,
+          getModalView: () => this.modalView,
+          getChartView: () => this.chartView,
+          getStageView: () => this.stageView,
+          getNestView: () => this.nestView,
+          getActiveModsSnapshot: (mode) => this._getActiveModsSnapshot(mode),
+          stopGhostPacer: (cancelTimers) => this.stopGhostPacer(cancelTimers),
+          resetTest: () => this.resetTest()
+        })
+      : null);
     const KBClass = deps.keyboardControllerClass || _KeyboardController;
     if (KBClass) {
       this.keyboardController = new KBClass({
@@ -12622,6 +13099,22 @@ class GameController {
       this.keyboardController = null;
     }
   }
+  get isZenActive() { return this.zenFocusController ? this.zenFocusController.isZenActive : false; }
+  set isZenActive(val) { if (this.zenFocusController) this.zenFocusController.isZenActive = Boolean(val); }
+  get zenTimer() { return this.zenFocusController ? this.zenFocusController.zenTimer : null; }
+  set zenTimer(val) { if (this.zenFocusController) this.zenFocusController.zenTimer = val; }
+  get isFlowRecapVisible() { return this.recapController ? this.recapController.isFlowRecapVisible : false; }
+  set isFlowRecapVisible(val) { if (this.recapController) this.recapController.isFlowRecapVisible = Boolean(val); }
+  get isClassicRecapVisible() { return this.recapController ? this.recapController.isClassicRecapVisible : false; }
+  set isClassicRecapVisible(val) { if (this.recapController) this.recapController.isClassicRecapVisible = Boolean(val); }
+  get activeRecapRun() { return this.recapController ? this.recapController.activeRecapRun : null; }
+  set activeRecapRun(val) { if (this.recapController) this.recapController.activeRecapRun = val; }
+  get activeClassicRecapRun() { return this.recapController ? this.recapController.activeClassicRecapRun : null; }
+  set activeClassicRecapRun(val) { if (this.recapController) this.recapController.activeClassicRecapRun = val; }
+  get lastFlowRunEndTime() { return this.recapController ? this.recapController.lastFlowRunEndTime : 0; }
+  set lastFlowRunEndTime(val) { if (this.recapController) this.recapController.lastFlowRunEndTime = val; }
+  get afkRecapTriggered() { return this.recapController ? this.recapController.afkRecapTriggered : false; }
+  set afkRecapTriggered(val) { if (this.recapController) this.recapController.afkRecapTriggered = Boolean(val); }
   isStatsModalOpen() {
     return this.modalView.statsModal && this.modalView.statsModal.style.display !== 'none';
   }
@@ -12779,18 +13272,10 @@ class GameController {
     this.chartView.bindEvents();
     if (typeof window !== 'undefined') {
       this._onWindowResize = () => {
-        if (this.isClassicRecapVisible) {
-          const run = this.activeClassicRecapRun || (this.storageService.getLastClassicTest ? this.storageService.getLastClassicTest() : null);
-          const history = run ? ((Array.isArray(run.wpmHistory) && run.wpmHistory.length > 0) ? run.wpmHistory : this._generateFallbackWpmHistory(run)) : [];
-          if (history.length > 0) {
-            this.chartView.render(history, this.chartView.hoveredPointIndex);
-          }
-        } else if (this.isFlowRecapVisible) {
-          const run = this.activeRecapRun || (this.storageService.getLastFlowRun ? this.storageService.getLastFlowRun() : null);
-          if (run && Array.isArray(run.wpmHistory)) {
-            this.chartView.render(run.wpmHistory, this.chartView.hoveredPointIndex);
-          }
-        } else if (!this.sessionModel.isFinished) {
+        if (this.recapController && this.recapController.renderActiveRecapOnResize()) {
+          return;
+        }
+        if (!this.sessionModel.isFinished) {
           this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
           this.ensureWordBuffer(this.sessionModel.currentWordIdx);
         } else {
@@ -12799,13 +13284,8 @@ class GameController {
       };
       window.addEventListener('resize', this._onWindowResize);
     }
-    const doc = this._getDoc();
-    if (doc) {
-      this._boundMouseMoveDoc = doc;
-      this._onMouseMove = (e) => {
-        this.handleMouseMove(e);
-      };
-      doc.addEventListener('mousemove', this._onMouseMove);
+    if (this.zenFocusController) {
+      this.zenFocusController.attach(this._getDoc());
     }
     if (this.achievementsModel && this.storageService.syncRetroactiveAchievements) {
       const newRetroUnlocks = this.storageService.syncRetroactiveAchievements(this.achievementsModel);
@@ -12950,6 +13430,14 @@ class GameController {
   getHiddenFadeDepth() {
     return this.sessionModel ? this.sessionModel.getHiddenFadeDepth() : 4.0;
   }
+  _syncHiddenHorizon(hasError = null, wordIdx = null, charIdx = null) {
+    const wIdx = wordIdx !== null ? wordIdx : this.sessionModel.currentWordIdx;
+    const cIdx = charIdx !== null ? charIdx : this.sessionModel.currentCharIdx;
+    const combo = this.getHiddenCombo();
+    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
+    const err = hasError !== null ? hasError : this.sessionModel.hasErrorInCurrentWord();
+    this.stageView.updateHiddenHorizon(wIdx, cIdx, combo, err, null, streak);
+  }
   toggleHiddenMode() {
     const current = this.storageService.getHiddenMode ? this.storageService.getHiddenMode() : false;
     const next = !current;
@@ -12963,16 +13451,7 @@ class GameController {
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(next, method, dist);
     }
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
     return next;
   }
   setHiddenMethod(method) {
@@ -12986,16 +13465,7 @@ class GameController {
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(isHidden, method, dist);
     }
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
   }
   setHiddenWordDistance(dist) {
     if (this.storageService.setHiddenWordDistance) {
@@ -13008,16 +13478,7 @@ class GameController {
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(isHidden, method, dist);
     }
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
   }
   get ghostEnabled() {
     return this.ghostPacerModel ? this.ghostPacerModel.enabled : Boolean(this._ghostEnabled);
@@ -13138,11 +13599,8 @@ class GameController {
     }
     this.pendingHatchedWords = [];
     this.pendingRareEpicUnlocks = [];
-    this.activeRecapRun = null;
-    this.lastFlowRunEndTime = 0;
-    this.afkRecapTriggered = false;
-    if (this.nestView && this.nestView.updateFlowRecapPill) {
-      this.nestView.updateFlowRecapPill(null);
+    if (this.recapController) {
+      this.recapController.resetRpgState();
     }
   }
   _renderFlowStats() {
@@ -13365,11 +13823,9 @@ class GameController {
     }
     this._finalizeActiveFlowRun();
     this.classicRunMods = null;
-    this.isFlowRecapVisible = false;
-    this.isClassicRecapVisible = false;
-    this.activeClassicRecapRun = null;
-    this.lastFlowRunEndTime = 0;
-    this.afkRecapTriggered = false;
+    if (this.recapController) {
+      this.recapController.resetSessionFlags();
+    }
     this.stopGhostPacer(true);
     if (this.stageView.setGhostVisible) {
       this.stageView.setGhostVisible(false);
@@ -13575,10 +14031,8 @@ class GameController {
     }
     this.stageView.updateLetter(this.sessionModel.currentWordIdx, charIdx, isCorrect, isExtra, char);
     this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
     const hasErr = isExtra || !isCorrect || this.sessionModel.hasErrorInCurrentWord();
-    this.stageView.updateHiddenHorizon(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx, combo, hasErr, null, streak);
+    this._syncHiddenHorizon(hasErr);
     this.triggerGhostActivity();
     this.audioService.playKey(false, this.currentMode === 'flow' ? this.flowModel.flowStreak : 0);
   }
@@ -13595,16 +14049,7 @@ class GameController {
           this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
           this.triggerGhostActivity();
           this.flowModel.recordKeystroke();
-          const combo = this.getHiddenCombo();
-          const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-          this.stageView.updateHiddenHorizon(
-            this.sessionModel.currentWordIdx,
-            this.sessionModel.currentCharIdx,
-            combo,
-            this.sessionModel.hasErrorInCurrentWord(),
-            null,
-            streak
-          );
+          this._syncHiddenHorizon();
         }
       }
       return;
@@ -13616,16 +14061,7 @@ class GameController {
     this.flowModel.recordKeystroke();
     this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
     this.triggerGhostActivity();
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
   }
   handleSpace() {
     if (this.sessionModel.isFinished) return;
@@ -13642,223 +14078,238 @@ class GameController {
     const currentWordText = this.sessionModel.getCurrentWordText();
     const isHadBackspace = this.sessionModel.hadBackspaceOnCurrentWord;
     const res = this.sessionModel.submitWord();
-    const liveWpm = res.liveWpm;
     const hasUncorrectedErrors = res.hasErrors;
     if (this.currentMode === 'flow') {
-      if (this.eggNestModel.clearRevealedSlots()) {
-        this.nestView.render(this.eggNestModel);
-      }
-      const gameState = this.storageService.getGameSave();
-      const basketCount = (gameState.eggBasket || []).length;
-      const wordMeta = this.wordsModel.getWordByText(currentWordText) || this.wordsModel.getWord(1);
-      let baseXp = wordMeta.reward || 10;
-      if (this.storageService.getHiddenMode && this.storageService.getHiddenMode()) {
-        baseXp = Math.round(baseXp * 1.15);
-      }
-      const prevMomentum = this.flowModel.momentum;
-      const evalRes = this.flowModel.evaluateWord(hasUncorrectedErrors, liveWpm, isHadBackspace, basketCount, baseXp);
-      const earnedXp = evalRes.earnedXp;
-      const unlockedRanksCount = (gameState.unlockedRanks || [1]).length;
-      const wasFlowRunActive = Boolean(this.sessionModel.flowRun);
-      const isCleanWord = !hasUncorrectedErrors && !isHadBackspace;
-      const completedFlowRun = this.sessionModel.recordFlowRunWord
-        ? this.sessionModel.recordFlowRunWord(isCleanWord, liveWpm, this.flowModel.momentum, unlockedRanksCount)
-        : null;
-      if (!wasFlowRunActive && this.sessionModel.flowRun) {
-        this.sessionModel.flowRun.mods = this._getActiveModsSnapshot('flow');
-        this.lastFlowTickTime = Date.now();
-        this.lastFlowRunEndTime = 0;
-        this.afkRecapTriggered = false;
-      }
-      if (completedFlowRun) {
-        this.handleFlowRunCompleted(completedFlowRun);
-      }
-      if (this.cushionAbsorbedState && this.flowModel.momentum >= 100) {
-        this.triggerAchievementEvent('cushion_recovered');
-        this.cushionAbsorbedState = false;
-      }
-      if ((isHadBackspace || liveWpm < this.flowModel.targetWpm) && prevMomentum >= 100 && this.flowModel.momentum >= 85 && this.flowModel.momentum < 100) {
-        this.cushionAbsorbedState = true;
-      }
-      if (this.flowModel.momentum < 85) {
-        this.cushionAbsorbedState = false;
-      }
-      if (this.hatchModeEnteredMomentum !== null) {
-        if (this.flowModel.momentum >= 85 && this.hatchModeEnteredMomentum >= 85) {
-          this.triggerAchievementEvent('in_stride_crack');
-        }
-        this.hatchModeEnteredMomentum = null;
-      }
-      const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-      let flowSeconds = 0;
-      if (this.flowModel.momentum >= 85) {
-        if (!this.flowStartTime) this.flowStartTime = nowMs;
-        flowSeconds = Math.round((nowMs - this.flowStartTime) / 1000);
-      } else {
-        this.flowStartTime = null;
-      }
-      if (this.flowModel.momentum >= 118) {
-        this.consecutiveApexWords = (this.consecutiveApexWords || 0) + 1;
-      } else {
-        this.consecutiveApexWords = 0;
-      }
-      if (this.ghostEnabled && this.isGhostRunning) {
-        const playerChars = this.getCharCumulativeIndex(this.sessionModel.currentWordIdx, 0);
-        if (playerChars > this.ghostTotalChars && liveWpm > this.ghostSpeed) {
-          this.ghostConsecutiveWords = (this.ghostConsecutiveWords || 0) + 1;
-        } else {
-          this.ghostConsecutiveWords = 0;
-        }
-      }
-      const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
-      const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
-      const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
-      const hiddenCombo = this.getHiddenCombo();
-      const hiddenStreak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-      this.triggerAchievementEvent('word_completed', {
-        flowStreak: evalRes.flowStreak,
-        burstWpm: liveWpm,
-        wordLength: currentWordText.length,
-        momentum: this.flowModel.momentum,
-        consecutiveApexWords: this.consecutiveApexWords,
-        flowSeconds: flowSeconds,
-        isHidden: Boolean(isHiddenMode),
-        hiddenMethod: hiddenMethod,
-        hiddenWordDistance: hiddenWordDist,
-        hiddenCombo: hiddenCombo,
-        hiddenStreak: hiddenStreak,
-        beatGhost: this.ghostConsecutiveWords > 0,
-        ghostConsecutiveWords: this.ghostConsecutiveWords,
-        ghostSpeed: this.ghostSpeed
-      });
-      this.storageService.updateHighStreak(evalRes.highStreak);
-      const xpRes = this.storageService.addXp(earnedXp);
-      this.updateLevelHud();
-      const isRainbow = this.flowModel.momentum >= 100;
-      this.hudView.spawnXpToast(earnedXp, evalRes.multiplier, wordEl, false, isRainbow);
-      if (xpRes.leveledUp) {
-        this.audioService.playLevelUp();
-        const curSave = this.storageService.getGameSave();
-        const curBasket = curSave.eggBasket || [];
-        if (curBasket.length < 3) {
-          const bonusEgg = this.wordsModel.rollEgg(
-            curSave.unlockedRanks,
-            evalRes.flowStreak,
-            xpRes.bonusEggRarity,
-            curSave.wordStats,
-            this.flowModel.targetWpm,
-            curBasket,
-            this.bigramLedger
-          );
-          this.storageService.addEgg(bonusEgg);
-          this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
-          this.nestView.render(this.eggNestModel);
-          this.hudView.spawnXpToast(`LVL UP! 🎁 ${bonusEgg.name}`, 1.0, wordEl, true);
-        }
-        if (this.cosmeticsModel && this.cosmeticsModel.getNewlyUnlockedOnLevelUp) {
-          const unlockedCosmetics = this.cosmeticsModel.getNewlyUnlockedOnLevelUp(
-            xpRes.oldLevel,
-            xpRes.newLevel,
-            curSave.achievements || {}
-          );
-          this._notifyUnlockedCosmetics(unlockedCosmetics);
-        }
-      }
-      if (evalRes.eggRollSuccess) {
-        const freshSave = this.storageService.getGameSave();
-        const freshBasket = freshSave.eggBasket || [];
-        if (freshBasket.length < 3) {
-          const droppedEgg = this.wordsModel.rollEgg(
-            freshSave.unlockedRanks,
-            evalRes.flowStreak,
-            null,
-            freshSave.wordStats,
-            this.flowModel.targetWpm,
-            freshBasket,
-            this.bigramLedger
-          );
-          this.storageService.addEgg(droppedEgg);
-          this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
-          this.nestView.render(this.eggNestModel);
-          this.nestView.triggerMaterialize();
-          this.audioService.playEggDrop();
-          this.hudView.spawnXpToast(`🥚 ${droppedEgg.name}!`, 1.0, wordEl, true);
-        }
-      }
-      this.storageService.updateEggCharge(evalRes.eggCharge);
-      const updatedBasket = (this.storageService.getGameSave().eggBasket || []).length;
-      this.nestView.updateIncubation(
-        evalRes.eggCharge,
-        evalRes.comboTier,
-        updatedBasket >= 3
-      );
-      this.storageService.updateWordStat(wordMeta.rank, hasUncorrectedErrors, isHadBackspace, liveWpm, this.flowModel.targetWpm, res.wordDurationSec || 0);
-      if (hasUncorrectedErrors) {
-        this.wordsModel.recordPatternError(wordMeta.tags);
-      } else {
-        this.wordsModel.recordPatternHit(wordMeta.tags);
-      }
-      this.triggerAchievementEvent('lexicon_updated');
-      if (this.bigramLedger) {
-        this.storageService.saveBigramLedger(this.bigramLedger.toJSON());
-      }
-      this.hudView.updateFlowGauge(
-        liveWpm,
-        this.flowModel.targetWpm,
-        this.flowModel.momentum,
-        evalRes.multiplier,
-        evalRes.eggChance,
-        (this.storageService.getGameSave().unlockedRanks || [1]).length
-      );
-      this.stageView.setPacePaused(hasUncorrectedErrors || liveWpm < this.flowModel.targetWpm);
-      if (this.flowModel.momentum < 90 && this.pendingRareEpicUnlocks && this.pendingRareEpicUnlocks.length > 0) {
-        const released = this.pendingRareEpicUnlocks.shift();
-        this.pendingHatchedWords.push(released);
-      }
-      if (this.pendingHatchedWords && this.pendingHatchedWords.length > 0) {
-        const nextHatched = this.pendingHatchedWords.shift();
-        const curSave = this.storageService.getGameSave();
-        const sandwich = this.wordsModel.createSandwich(
-          nextHatched.word,
-          curSave.unlockedRanks,
-          curSave.wordStats,
-          this.bigramLedger
-        );
-        const insertPos = this.sessionModel.currentWordIdx + 3;
-        const insertBoundaryChars = this.getCharCumulativeIndex(insertPos, 0);
-        this.sessionModel.insertWordsAt(insertPos, sandwich);
-        this.stageView.insertWordsAt(insertPos, sandwich);
-        if (this.ghostEnabled && this.ghostTotalChars >= insertBoundaryChars) {
-          if (this.ghostPacerModel) {
-            this.ghostPacerModel.compensateInsertedWords(sandwich);
-          } else {
-            this.ghostTotalChars += sandwich.reduce((sum, w) => sum + w.length + 1, 0);
-          }
-        }
-      }
+      this._processFlowWordSubmission(currentWordText, wordEl, res, isHadBackspace);
     } else {
-      const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
-      if (isHiddenMode) {
-        const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
-        const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
-        this.triggerAchievementEvent('word_completed', {
-          isHidden: true,
-          hiddenMethod,
-          hiddenWordDistance: hiddenWordDist,
-          hiddenCombo: this.getHiddenCombo(),
-          hiddenStreak: this.sessionModel ? this.sessionModel.wordStreak : 0
-        });
-      }
+      this._evaluateClassicHiddenWordAchievement();
     }
     const prevIdx = this.sessionModel.currentWordIdx - 1;
     const nextIdx = this.sessionModel.currentWordIdx;
     this.stageView.advanceWord(prevIdx, nextIdx, hasUncorrectedErrors);
     this.stageView.updateCaret(nextIdx, 0);
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(nextIdx, 0, combo, false, null, streak);
+    this._syncHiddenHorizon(false, nextIdx, 0);
     this.triggerGhostActivity();
     this.ensureWordBuffer(nextIdx);
+  }
+  _processFlowWordSubmission(currentWordText, wordEl, res, isHadBackspace) {
+    const liveWpm = res.liveWpm;
+    const hasUncorrectedErrors = res.hasErrors;
+    if (this.eggNestModel.clearRevealedSlots()) {
+      this.nestView.render(this.eggNestModel);
+    }
+    const gameState = this.storageService.getGameSave();
+    const basketCount = (gameState.eggBasket || []).length;
+    const wordMeta = this.wordsModel.getWordByText(currentWordText) || this.wordsModel.getWord(1);
+    let baseXp = wordMeta.reward || 10;
+    if (this.storageService.getHiddenMode && this.storageService.getHiddenMode()) {
+      baseXp = Math.round(baseXp * 1.15);
+    }
+    const prevMomentum = this.flowModel.momentum;
+    const evalRes = this.flowModel.evaluateWord(hasUncorrectedErrors, liveWpm, isHadBackspace, basketCount, baseXp);
+    const earnedXp = evalRes.earnedXp;
+    const unlockedRanksCount = (gameState.unlockedRanks || [1]).length;
+    const wasFlowRunActive = Boolean(this.sessionModel.flowRun);
+    const isCleanWord = !hasUncorrectedErrors && !isHadBackspace;
+    const completedFlowRun = this.sessionModel.recordFlowRunWord
+      ? this.sessionModel.recordFlowRunWord(isCleanWord, liveWpm, this.flowModel.momentum, unlockedRanksCount)
+      : null;
+    if (!wasFlowRunActive && this.sessionModel.flowRun) {
+      this.sessionModel.flowRun.mods = this._getActiveModsSnapshot('flow');
+      this.lastFlowTickTime = Date.now();
+      this.lastFlowRunEndTime = 0;
+      this.afkRecapTriggered = false;
+    }
+    if (completedFlowRun) {
+      this.handleFlowRunCompleted(completedFlowRun);
+    }
+    this._evaluateFlowWordAchievements(evalRes, currentWordText, liveWpm, prevMomentum, isHadBackspace);
+    this.storageService.updateHighStreak(evalRes.highStreak);
+    const xpRes = this.storageService.addXp(earnedXp);
+    this.updateLevelHud();
+    const isRainbow = this.flowModel.momentum >= 100;
+    this.hudView.spawnXpToast(earnedXp, evalRes.multiplier, wordEl, false, isRainbow);
+    if (xpRes.leveledUp) {
+      this._handleLevelUpReward(xpRes, evalRes, wordEl);
+    }
+    if (evalRes.eggRollSuccess) {
+      this._handleIncubatedEggDrop(evalRes, wordEl);
+    }
+    this.storageService.updateEggCharge(evalRes.eggCharge);
+    const updatedBasket = (this.storageService.getGameSave().eggBasket || []).length;
+    this.nestView.updateIncubation(
+      evalRes.eggCharge,
+      evalRes.comboTier,
+      updatedBasket >= 3
+    );
+    this.storageService.updateWordStat(wordMeta.rank, hasUncorrectedErrors, isHadBackspace, liveWpm, this.flowModel.targetWpm, res.wordDurationSec || 0);
+    if (hasUncorrectedErrors) {
+      this.wordsModel.recordPatternError(wordMeta.tags);
+    } else {
+      this.wordsModel.recordPatternHit(wordMeta.tags);
+    }
+    this.triggerAchievementEvent('lexicon_updated');
+    if (this.bigramLedger) {
+      this.storageService.saveBigramLedger(this.bigramLedger.toJSON());
+    }
+    this.hudView.updateFlowGauge(
+      liveWpm,
+      this.flowModel.targetWpm,
+      this.flowModel.momentum,
+      evalRes.multiplier,
+      evalRes.eggChance,
+      (this.storageService.getGameSave().unlockedRanks || [1]).length
+    );
+    this.stageView.setPacePaused(hasUncorrectedErrors || liveWpm < this.flowModel.targetWpm);
+    this._inducePendingHatchedWord();
+  }
+  _evaluateFlowWordAchievements(evalRes, currentWordText, liveWpm, prevMomentum, isHadBackspace) {
+    if (this.cushionAbsorbedState && this.flowModel.momentum >= 100) {
+      this.triggerAchievementEvent('cushion_recovered');
+      this.cushionAbsorbedState = false;
+    }
+    if ((isHadBackspace || liveWpm < this.flowModel.targetWpm) && prevMomentum >= 100 && this.flowModel.momentum >= 85 && this.flowModel.momentum < 100) {
+      this.cushionAbsorbedState = true;
+    }
+    if (this.flowModel.momentum < 85) {
+      this.cushionAbsorbedState = false;
+    }
+    if (this.hatchModeEnteredMomentum !== null) {
+      if (this.flowModel.momentum >= 85 && this.hatchModeEnteredMomentum >= 85) {
+        this.triggerAchievementEvent('in_stride_crack');
+      }
+      this.hatchModeEnteredMomentum = null;
+    }
+    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    let flowSeconds = 0;
+    if (this.flowModel.momentum >= 85) {
+      if (!this.flowStartTime) this.flowStartTime = nowMs;
+      flowSeconds = Math.round((nowMs - this.flowStartTime) / 1000);
+    } else {
+      this.flowStartTime = null;
+    }
+    if (this.flowModel.momentum >= 118) {
+      this.consecutiveApexWords = (this.consecutiveApexWords || 0) + 1;
+    } else {
+      this.consecutiveApexWords = 0;
+    }
+    if (this.ghostEnabled && this.isGhostRunning) {
+      const playerChars = this.getCharCumulativeIndex(this.sessionModel.currentWordIdx, 0);
+      if (playerChars > this.ghostTotalChars && liveWpm > this.ghostSpeed) {
+        this.ghostConsecutiveWords = (this.ghostConsecutiveWords || 0) + 1;
+      } else {
+        this.ghostConsecutiveWords = 0;
+      }
+    }
+    const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
+    const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
+    const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
+    this.triggerAchievementEvent('word_completed', {
+      flowStreak: evalRes.flowStreak,
+      burstWpm: liveWpm,
+      wordLength: currentWordText.length,
+      momentum: this.flowModel.momentum,
+      consecutiveApexWords: this.consecutiveApexWords,
+      flowSeconds: flowSeconds,
+      isHidden: Boolean(isHiddenMode),
+      hiddenMethod: hiddenMethod,
+      hiddenWordDistance: hiddenWordDist,
+      hiddenCombo: this.getHiddenCombo(),
+      hiddenStreak: this.sessionModel ? this.sessionModel.wordStreak : 0,
+      beatGhost: this.ghostConsecutiveWords > 0,
+      ghostConsecutiveWords: this.ghostConsecutiveWords,
+      ghostSpeed: this.ghostSpeed
+    });
+  }
+  _handleLevelUpReward(xpRes, evalRes, wordEl) {
+    this.audioService.playLevelUp();
+    const curSave = this.storageService.getGameSave();
+    const curBasket = curSave.eggBasket || [];
+    if (curBasket.length < 3) {
+      const bonusEgg = this.wordsModel.rollEgg(
+        curSave.unlockedRanks,
+        evalRes.flowStreak,
+        xpRes.bonusEggRarity,
+        curSave.wordStats,
+        this.flowModel.targetWpm,
+        curBasket,
+        this.bigramLedger
+      );
+      this.storageService.addEgg(bonusEgg);
+      this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
+      this.nestView.render(this.eggNestModel);
+      this.hudView.spawnXpToast(`LVL UP! 🎁 ${bonusEgg.name}`, 1.0, wordEl, true);
+    }
+    if (this.cosmeticsModel && this.cosmeticsModel.getNewlyUnlockedOnLevelUp) {
+      const unlockedCosmetics = this.cosmeticsModel.getNewlyUnlockedOnLevelUp(
+        xpRes.oldLevel,
+        xpRes.newLevel,
+        curSave.achievements || {}
+      );
+      this._notifyUnlockedCosmetics(unlockedCosmetics);
+    }
+  }
+  _handleIncubatedEggDrop(evalRes, wordEl) {
+    const freshSave = this.storageService.getGameSave();
+    const freshBasket = freshSave.eggBasket || [];
+    if (freshBasket.length < 3) {
+      const droppedEgg = this.wordsModel.rollEgg(
+        freshSave.unlockedRanks,
+        evalRes.flowStreak,
+        null,
+        freshSave.wordStats,
+        this.flowModel.targetWpm,
+        freshBasket,
+        this.bigramLedger
+      );
+      this.storageService.addEgg(droppedEgg);
+      this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
+      this.nestView.render(this.eggNestModel);
+      this.nestView.triggerMaterialize();
+      this.audioService.playEggDrop();
+      this.hudView.spawnXpToast(`🥚 ${droppedEgg.name}!`, 1.0, wordEl, true);
+    }
+  }
+  _inducePendingHatchedWord() {
+    if (this.flowModel.momentum < 90 && this.pendingRareEpicUnlocks && this.pendingRareEpicUnlocks.length > 0) {
+      const released = this.pendingRareEpicUnlocks.shift();
+      this.pendingHatchedWords.push(released);
+    }
+    if (this.pendingHatchedWords && this.pendingHatchedWords.length > 0) {
+      const nextHatched = this.pendingHatchedWords.shift();
+      const curSave = this.storageService.getGameSave();
+      const sandwich = this.wordsModel.createSandwich(
+        nextHatched.word,
+        curSave.unlockedRanks,
+        curSave.wordStats,
+        this.bigramLedger
+      );
+      const insertPos = this.sessionModel.currentWordIdx + 3;
+      const insertBoundaryChars = this.getCharCumulativeIndex(insertPos, 0);
+      this.sessionModel.insertWordsAt(insertPos, sandwich);
+      this.stageView.insertWordsAt(insertPos, sandwich);
+      if (this.ghostEnabled && this.ghostTotalChars >= insertBoundaryChars) {
+        if (this.ghostPacerModel) {
+          this.ghostPacerModel.compensateInsertedWords(sandwich);
+        } else {
+          this.ghostTotalChars += sandwich.reduce((sum, w) => sum + w.length + 1, 0);
+        }
+      }
+    }
+  }
+  _evaluateClassicHiddenWordAchievement() {
+    const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
+    if (isHiddenMode) {
+      const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
+      const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
+      this.triggerAchievementEvent('word_completed', {
+        isHidden: true,
+        hiddenMethod,
+        hiddenWordDistance: hiddenWordDist,
+        hiddenCombo: this.getHiddenCombo(),
+        hiddenStreak: this.sessionModel ? this.sessionModel.wordStreak : 0
+      });
+    }
   }
   ensureWordBuffer(nextIdx = (this.sessionModel ? this.sessionModel.currentWordIdx : 0)) {
     if (!this.stageView || !this.stageView.wordElements) return;
@@ -14009,124 +14460,28 @@ class GameController {
     this.resetTest();
   }
   _finalizeActiveFlowRun() {
-    if (this.sessionModel && this.sessionModel.flowRun && this.sessionModel.endFlowRun) {
-      const gameSave = this.storageService.getGameSave ? this.storageService.getGameSave() : {};
-      const unlockedCount = (gameSave.unlockedRanks || [1]).length;
-      const completedRun = this.sessionModel.endFlowRun(unlockedCount);
-      if (completedRun) {
-        this.handleFlowRunCompleted(completedRun);
-      }
-    }
+    if (this.recapController) this.recapController.finalizeActiveFlowRun();
   }
   handleFlowRunCompleted(completedRun) {
-    if (!completedRun) return;
-    if (!completedRun.mods) {
-      completedRun.mods = this._getActiveModsSnapshot('flow');
-    }
-    const saved = (this.storageService && this.storageService.recordFlowRun)
-      ? this.storageService.recordFlowRun(completedRun)
-      : completedRun;
-    this.activeRecapRun = saved;
-    this.lastFlowRunEndTime = Date.now();
-    this.afkRecapTriggered = false;
-    if (this.nestView && this.nestView.updateFlowRecapPill && this.currentMode === 'flow') {
-      this.nestView.updateFlowRecapPill(saved);
-    }
+    if (this.recapController) this.recapController.handleFlowRunCompleted(completedRun);
   }
   openFlowRecap(isAfk = false, customRun = null) {
-    if (this.currentMode !== 'flow' && !customRun) return false;
-    if (!isAfk && !customRun && this.sessionModel && this.sessionModel.flowRun) {
-      this._finalizeActiveFlowRun();
-    }
-    const runToDisplay = customRun
-      || this.activeRecapRun
-      || (this.sessionModel && this.sessionModel.lastCompletedFlowRun)
-      || (this.storageService && this.storageService.getLastFlowRun ? this.storageService.getLastFlowRun() : null);
-    if (!runToDisplay) return false;
-    this.activeRecapRun = runToDisplay;
-    this.isFlowRecapVisible = true;
-    this.stopGhostPacer(false);
-    if (this.stageView && this.stageView.setGhostVisible) {
-      this.stageView.setGhostVisible(false);
-    }
-    if (this.modalView && this.modalView.showFlowRecap) {
-      this.modalView.showFlowRecap(runToDisplay, isAfk);
-    }
-    if (this.chartView && Array.isArray(runToDisplay.wpmHistory)) {
-      this.chartView.render(runToDisplay.wpmHistory);
-    }
-    return true;
+    return this.recapController ? this.recapController.openFlowRecap(isAfk, customRun) : false;
   }
   dismissFlowRecap(isTypingWake = false) {
-    if (!this.isFlowRecapVisible) return false;
-    this.isFlowRecapVisible = false;
-    if (this.modalView && this.modalView.hideClassicResults) {
-      this.modalView.hideClassicResults();
-    }
-    if (this.stageView) {
-      this.stageView.focusInput();
-      this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
-    }
-    return true;
+    return this.recapController ? this.recapController.dismissFlowRecap(isTypingWake) : false;
   }
   toggleFlowRecap() {
-    if (this.isFlowRecapVisible) {
-      return this.dismissFlowRecap(false);
-    }
-    return this.openFlowRecap(false);
+    return this.recapController ? this.recapController.toggleFlowRecap() : false;
   }
   openClassicRecap(customRun = null) {
-    if (this.currentMode !== 'classic' && !customRun) return false;
-    const runToDisplay = customRun
-      || this.activeClassicRecapRun
-      || (this.storageService && this.storageService.getLastClassicTest ? this.storageService.getLastClassicTest() : null);
-    if (!runToDisplay) return false;
-    this.activeClassicRecapRun = runToDisplay;
-    this.isClassicRecapVisible = true;
-    this.stopGhostPacer(false);
-    if (this.stageView && this.stageView.setGhostVisible) {
-      this.stageView.setGhostVisible(false);
-    }
-    if (this.modalView && this.modalView.showClassicResults) {
-      this.modalView.showClassicResults(runToDisplay);
-    }
-    const history = (Array.isArray(runToDisplay.wpmHistory) && runToDisplay.wpmHistory.length > 0)
-      ? runToDisplay.wpmHistory
-      : this._generateFallbackWpmHistory(runToDisplay);
-    if (this.chartView && history.length > 0) {
-      this.chartView.render(history);
-    }
-    return true;
+    return this.recapController ? this.recapController.openClassicRecap(customRun) : false;
   }
   dismissClassicRecap() {
-    if (!this.isClassicRecapVisible) return false;
-    this.isClassicRecapVisible = false;
-    this.activeClassicRecapRun = null;
-    if (this.modalView && this.modalView.hideClassicResults) {
-      this.modalView.hideClassicResults();
-    }
-    this.resetTest();
-    return true;
+    return this.recapController ? this.recapController.dismissClassicRecap() : false;
   }
   _generateFallbackWpmHistory(item) {
-    if (!item) return [];
-    const dur = Math.max(1, item.duration || 30);
-    const w = item.wpm || 0;
-    const raw = item.rawWpm ?? w;
-    const fallback = [];
-    for (let s = 1; s <= dur; s++) {
-      fallback.push({
-        second: s,
-        time: s,
-        wpm: w,
-        rawWpm: raw,
-        raw: raw,
-        burstWpm: w,
-        errors: 0,
-        fixed: 0
-      });
-    }
-    return fallback;
+    return this.recapController ? this.recapController.generateFallbackWpmHistory(item) : [];
   }
   _getDoc() {
     const inputDoc = (this.stageView && this.stageView.typingInput && this.stageView.typingInput.ownerDocument);
@@ -14136,92 +14491,16 @@ class GameController {
     return (typeof document !== 'undefined' && typeof document.getElementById === 'function') ? document : null;
   }
   activateZenFocus() {
-    this._resetZenMouseTracker();
-    if (this.isZenActive) return;
-    this.isZenActive = true;
-    const doc = this._getDoc();
-    if (doc) {
-      const appEl = (typeof doc.getElementById === 'function') ? (doc.getElementById('app') || doc.body) : doc.body;
-      if (appEl && appEl.classList) appEl.classList.add('zen-active');
-    }
+    if (this.zenFocusController) this.zenFocusController.activate();
   }
   deactivateZenFocus() {
-    this._resetZenMouseTracker();
-    if (this.zenTimer) {
-      clearTimeout(this.zenTimer);
-      this.zenTimer = null;
-    }
-    if (!this.isZenActive) return;
-    this.isZenActive = false;
-    const doc = this._getDoc();
-    if (doc) {
-      const appEl = (typeof doc.getElementById === 'function') ? (doc.getElementById('app') || doc.body) : doc.body;
-      if (appEl && appEl.classList) appEl.classList.remove('zen-active');
-    }
+    if (this.zenFocusController) this.zenFocusController.deactivate();
   }
   onTypingActivity() {
-    this._resetZenMouseTracker();
-    this.activateZenFocus();
-    if (this.zenTimer) clearTimeout(this.zenTimer);
-    this.zenTimer = setTimeout(() => {
-      this.deactivateZenFocus();
-    }, 1000);
+    if (this.zenFocusController) this.zenFocusController.onTypingActivity();
   }
   handleMouseMove(e) {
-    if (!this.isZenActive) {
-      this._resetZenMouseTracker();
-      return;
-    }
-    const now = (e && typeof e.timeStamp === 'number' && e.timeStamp > 0) ? e.timeStamp : Date.now();
-    const x = (e && typeof e.clientX === 'number') ? e.clientX : null;
-    const y = (e && typeof e.clientY === 'number') ? e.clientY : null;
-    if (this._zenMouseLastTime && (now - this._zenMouseLastTime > 300)) {
-      this._resetZenMouseTracker();
-    }
-    if (!this._zenMouseStartTime) {
-      this._zenMouseStartTime = now;
-      this._zenMouseLastTime = now;
-      this._zenMouseLastX = x;
-      this._zenMouseLastY = y;
-      this._zenMouseDistance = 0;
-      this._scheduleZenMouseReset();
-      return;
-    }
-    this._zenMouseLastTime = now;
-    if (x !== null && y !== null && this._zenMouseLastX !== null && this._zenMouseLastY !== null) {
-      const dx = x - this._zenMouseLastX;
-      const dy = y - this._zenMouseLastY;
-      this._zenMouseDistance += Math.hypot(dx, dy);
-      this._zenMouseLastX = x;
-      this._zenMouseLastY = y;
-    }
-    this._scheduleZenMouseReset();
-    const elapsed = now - this._zenMouseStartTime;
-    const hasCoordinates = (x !== null && y !== null);
-    const meetsDistance = !hasCoordinates || this._zenMouseDistance >= 30;
-    if ((elapsed >= 250 && meetsDistance) || (elapsed >= 100 && this._zenMouseDistance >= 120)) {
-      this._resetZenMouseTracker();
-      this.deactivateZenFocus();
-    }
-  }
-  _scheduleZenMouseReset() {
-    if (this._zenMouseResetTimer) {
-      clearTimeout(this._zenMouseResetTimer);
-    }
-    this._zenMouseResetTimer = setTimeout(() => {
-      this._resetZenMouseTracker();
-    }, 300);
-  }
-  _resetZenMouseTracker() {
-    if (this._zenMouseResetTimer) {
-      clearTimeout(this._zenMouseResetTimer);
-      this._zenMouseResetTimer = null;
-    }
-    this._zenMouseStartTime = null;
-    this._zenMouseLastTime = null;
-    this._zenMouseLastX = null;
-    this._zenMouseLastY = null;
-    this._zenMouseDistance = 0;
+    if (this.zenFocusController) this.zenFocusController.handleMouseMove(e);
   }
   openStats(tab = 'flow') {
     this.resetTest();
@@ -14289,26 +14568,12 @@ class GameController {
             unlockedCount
           );
           if (this.sessionModel.flowRun && this.flowModel.momentum < 50) {
-            const completedRun = this.sessionModel.endFlowRun
-              ? this.sessionModel.endFlowRun(unlockedCount)
-              : null;
-            if (completedRun) {
-              this.handleFlowRunCompleted(completedRun);
-            }
+            this._finalizeActiveFlowRun();
           }
         }
       }
-      if (
-        !this.sessionModel.flowRun &&
-        !this.isFlowRecapVisible &&
-        !this.afkRecapTriggered &&
-        this.lastFlowRunEndTime > 0
-      ) {
-        const lastActivity = Math.max(this.lastFlowRunEndTime, this.flowModel.lastKeystrokeTime || 0);
-        if (now - lastActivity >= 7000) {
-          this.afkRecapTriggered = true;
-          this.openFlowRecap(true);
-        }
+      if (this.recapController) {
+        this.recapController.checkAfkAutoRecap(now);
       }
     }, 200);
   }
@@ -14363,12 +14628,9 @@ class GameController {
     }
   }
   destroy() {
-    if (this._onMouseMove && this._boundMouseMoveDoc) {
-      this._boundMouseMoveDoc.removeEventListener('mousemove', this._onMouseMove);
-      this._onMouseMove = null;
-      this._boundMouseMoveDoc = null;
+    if (this.zenFocusController) {
+      this.zenFocusController.destroy();
     }
-    this.deactivateZenFocus();
     if (this._onWindowResize && typeof window !== 'undefined') {
       window.removeEventListener('resize', this._onWindowResize);
       this._onWindowResize = null;

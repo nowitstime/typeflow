@@ -512,15 +512,15 @@ it('destroys and cleans up intervals and event listeners without leaks', () => {
   controller.startClassicTimer();
   assert.ok(controller.classicTimerInterval);
   assert.ok(controller.idleDecayInterval);
-  assert.ok(controller._onMouseMove);
+  assert.ok(controller.zenFocusController._onMouseMove);
 
   controller.destroy();
   assert.strictEqual(controller.classicTimerInterval, null);
   assert.strictEqual(controller.idleDecayInterval, null);
   assert.strictEqual(controller.physicsAnimFrame, null);
-  assert.strictEqual(controller._onMouseMove, null);
-  assert.strictEqual(controller._boundMouseMoveDoc, null);
-  assert.strictEqual(controller._zenMouseResetTimer, null);
+  assert.strictEqual(controller.zenFocusController._onMouseMove, null);
+  assert.strictEqual(controller.zenFocusController._boundMouseMoveDoc, null);
+  assert.strictEqual(controller.zenFocusController._zenMouseResetTimer, null);
 });
 
 it('typing words records bigram transitions into BigramLedger and persists on space', () => {
@@ -1407,6 +1407,76 @@ it('Phase 1: Tracks Total Time Typing in Flow Mode and Reset All performs comple
   assert.strictEqual(modalView.statsRpgFlowTime.textContent, '0m 0s', 'Flow time UI should reset to 0m 0s');
 
   controller.destroy();
+});
+
+it('ZenFocusController works standalone with mouse wind-up threshold and clean destroy', () => {
+  const { ZenFocusController } = require('../src/controllers/ZenFocusController.js');
+  const dom = new JSDOM('<div id="app"></div>');
+  const doc = dom.window.document;
+  const zen = new ZenFocusController({ getDoc: () => doc });
+  zen.attach(doc);
+  zen.activate();
+  assert.strictEqual(zen.isZenActive, true);
+  assert.ok(doc.getElementById('app').classList.contains('zen-active'));
+
+  // Brief touch should NOT wake Zen Focus
+  zen.handleMouseMove({ timeStamp: 1000, clientX: 10, clientY: 10 });
+  zen.handleMouseMove({ timeStamp: 1100, clientX: 15, clientY: 15 });
+  assert.strictEqual(zen.isZenActive, true);
+
+  // Sustained drag >= 250ms and >= 30px wakes Zen Focus
+  zen.handleMouseMove({ timeStamp: 1300, clientX: 80, clientY: 15 });
+  assert.strictEqual(zen.isZenActive, false);
+  assert.ok(!doc.getElementById('app').classList.contains('zen-active'));
+
+  zen.destroy();
+  assert.strictEqual(zen._onMouseMove, null);
+  assert.strictEqual(zen._boundMouseMoveDoc, null);
+});
+
+it('RecapController works standalone for Flow/Classic recaps, AFK trigger, and fallback history', () => {
+  const { RecapController } = require('../src/controllers/RecapController.js');
+  let shownFlow = null;
+  let renderedHistory = null;
+  let resetCalled = 0;
+
+  const recap = new RecapController({
+    getMode: () => 'flow',
+    getModalView: () => ({
+      showFlowRecap: (run, isAfk) => { shownFlow = { run, isAfk }; },
+      hideClassicResults: () => {}
+    }),
+    getChartView: () => ({
+      render: (h) => { renderedHistory = h; }
+    }),
+    getStageView: () => ({
+      setGhostVisible: () => {},
+      focusInput: () => {},
+      updateCaret: () => {}
+    }),
+    getNestView: () => ({
+      updateFlowRecapPill: () => {}
+    }),
+    getStorageService: () => ({
+      recordFlowRun: (r) => r
+    }),
+    resetTest: () => { resetCalled += 1; }
+  });
+
+  recap.handleFlowRunCompleted({ wpm: 90, duration: 10, wpmHistory: [{ second: 1, wpm: 90 }] });
+  assert.strictEqual(recap.checkAfkAutoRecap(recap.lastFlowRunEndTime + 2000), false);
+  assert.strictEqual(recap.checkAfkAutoRecap(recap.lastFlowRunEndTime + 7500), true);
+  assert.strictEqual(recap.isFlowRecapVisible, true);
+  assert.strictEqual(shownFlow.isAfk, true);
+  assert.strictEqual(renderedHistory.length, 1);
+
+  assert.strictEqual(recap.dismissFlowRecap(false), true);
+  assert.strictEqual(recap.isFlowRecapVisible, false);
+
+  const fallback = recap.generateFallbackWpmHistory({ duration: 5, wpm: 72, rawWpm: 75 });
+  assert.strictEqual(fallback.length, 5);
+  assert.strictEqual(fallback[4].wpm, 72);
+  assert.strictEqual(resetCalled, 0);
 });
 
 console.log('\n========================================');

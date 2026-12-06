@@ -971,6 +971,57 @@ it('ModalView escapes HTML special characters in history rows and Lexicon entrie
   assert.ok(tbody.textContent.includes('<img src=x onerror=alert(1)>'), 'Escaped text should preserve literal string');
 });
 
+it('LexiconView works standalone with filtering, search, and Word Inspector modal', () => {
+  const { LexiconView } = require('../src/views/LexiconView.js');
+  const dom = new JSDOM(`
+    <div id="lexicon-root">
+      <span id="deck-unlocked-count"></span>
+      <span id="lexicon-discovered-pct"></span>
+      <div id="lexicon-progress-bar"></div>
+      <div id="deck-words-scroll"></div>
+      <div id="lexicon-word-modal" style="display: none;">
+        <span id="lexicon-modal-word"></span>
+        <span id="lexicon-modal-rank"></span>
+        <span id="lexicon-modal-tier"></span>
+        <span id="lexicon-modal-srs"></span>
+        <div id="lexicon-modal-body"></div>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  const lexicon = new LexiconView({
+    deckUnlockedCount: doc.getElementById('deck-unlocked-count'),
+    lexiconDiscoveredPct: doc.getElementById('lexicon-discovered-pct'),
+    lexiconProgressBar: doc.getElementById('lexicon-progress-bar'),
+    deckWordsScroll: doc.getElementById('deck-words-scroll'),
+    lexiconWordModal: doc.getElementById('lexicon-word-modal'),
+    lexiconModalWord: doc.getElementById('lexicon-modal-word'),
+    lexiconModalRank: doc.getElementById('lexicon-modal-rank'),
+    lexiconModalTier: doc.getElementById('lexicon-modal-tier'),
+    lexiconModalSrs: doc.getElementById('lexicon-modal-srs'),
+    lexiconModalBody: doc.getElementById('lexicon-modal-body')
+  });
+
+  const metaFn = (rank) => ({
+    rank,
+    word: rank === 1 ? 'the' : 'world',
+    tier: 'STARTER',
+    tierName: 'Starter',
+    tierColor: '#38bdf8',
+    bucketId: 'HOME_CORE',
+    bucketTag: 'Home Core',
+    tags: ['HOME_CORE'],
+    reward: 8
+  });
+  lexicon.render({ unlockedRanks: [1, 2], wordStats: { 1: { seen: 5, avgWpm: 70, bestWpm: 80, streak: 5 } }, targetWpm: 40 }, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 2);
+  doc.getElementById('deck-words-scroll').children[0].click();
+  assert.strictEqual(lexicon.isWordModalOpen(), true);
+  assert.strictEqual(doc.getElementById('lexicon-modal-word').textContent, 'the');
+  lexicon.closeWordModal();
+  assert.strictEqual(lexicon.isWordModalOpen(), false);
+});
+
 // 5. ChartView Tests
 console.log('\n--- 5. ChartView ---');
 
