@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dev-only test dependencies
+        run: npm ci
+
+      - name: Verify single-file bundle is in sync
+        run: npm run build:check
+
+      - name: Verify bundled JavaScript syntax
+        run: |
+          python3 -c '
+          import re, subprocess, sys, tempfile
+          html = open("index.html", encoding="utf-8").read()
+          match = re.search(r"<script>(.*)</script>", html, re.DOTALL)
+          if not match:
+              sys.exit("No inline <script> block found in index.html")
+          with tempfile.NamedTemporaryFile(suffix=".js", mode="w", encoding="utf-8") as f:
+              f.write(match.group(1))
+              f.flush()
+              res = subprocess.run(["node", "--check", f.name])
+              sys.exit(res.returncode)
+          '
+
+      - name: Run headless test suites
+        run: npm test
