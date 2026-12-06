@@ -47,6 +47,20 @@ if (!_GhostPacerModel && typeof require !== 'undefined') {
   } catch (e) {}
 }
 
+var _ZenFocusController = (typeof ZenFocusController !== 'undefined') ? ZenFocusController : null;
+if (!_ZenFocusController && typeof require !== 'undefined') {
+  try {
+    _ZenFocusController = require('./ZenFocusController.js').ZenFocusController;
+  } catch (e) {}
+}
+
+var _RecapController = (typeof RecapController !== 'undefined') ? RecapController : null;
+if (!_RecapController && typeof require !== 'undefined') {
+  try {
+    _RecapController = require('./RecapController.js').RecapController;
+  } catch (e) {}
+}
+
 class GameController {
   constructor(deps = {}) {
     // Models
@@ -134,14 +148,6 @@ class GameController {
     this.visualMomentum = 0;
     this.lastTestFinishedTime = 0;
     this.currentMode = 'flow';
-
-    // Flow & Classic Performance Recap state
-    this.isFlowRecapVisible = false;
-    this.isClassicRecapVisible = false;
-    this.activeRecapRun = null;
-    this.activeClassicRecapRun = null;
-    this.lastFlowRunEndTime = 0;
-    this.afkRecapTriggered = false;
     this.lastFlowTickTime = 0;
 
     // Ghost Cursor Pacer runtime timers
@@ -151,17 +157,29 @@ class GameController {
     this.ghostResetTimer = null;
     this._onWindowResize = null;
 
-    // Zen Focus Mode state
-    this.isZenActive = false;
-    this.zenTimer = null;
-    this._boundMouseMoveDoc = null;
-    this._onMouseMove = null;
-    this._zenMouseStartTime = null;
-    this._zenMouseLastTime = null;
-    this._zenMouseLastX = null;
-    this._zenMouseLastY = null;
-    this._zenMouseDistance = 0;
-    this._zenMouseResetTimer = null;
+    // Extracted Zen Focus sub-controller
+    const ZFClass = deps.zenFocusControllerClass || _ZenFocusController || (typeof ZenFocusController !== 'undefined' ? ZenFocusController : null);
+    this.zenFocusController = deps.zenFocusController || (ZFClass
+      ? new ZFClass({ getDoc: () => this._getDoc() })
+      : null);
+
+    // Extracted Flow & Classic Recap sub-controller
+    const RCClass = deps.recapControllerClass || _RecapController || (typeof RecapController !== 'undefined' ? RecapController : null);
+    this.recapController = deps.recapController || (RCClass
+      ? new RCClass({
+          getMode: () => this.currentMode,
+          getSessionModel: () => this.sessionModel,
+          getFlowModel: () => this.flowModel,
+          getStorageService: () => this.storageService,
+          getModalView: () => this.modalView,
+          getChartView: () => this.chartView,
+          getStageView: () => this.stageView,
+          getNestView: () => this.nestView,
+          getActiveModsSnapshot: (mode) => this._getActiveModsSnapshot(mode),
+          stopGhostPacer: (cancelTimers) => this.stopGhostPacer(cancelTimers),
+          resetTest: () => this.resetTest()
+        })
+      : null);
 
     const KBClass = deps.keyboardControllerClass || _KeyboardController;
     if (KBClass) {
@@ -188,6 +206,25 @@ class GameController {
       this.keyboardController = null;
     }
   }
+
+  // --- ZenFocusController & RecapController delegating accessors ---
+  get isZenActive() { return this.zenFocusController ? this.zenFocusController.isZenActive : false; }
+  set isZenActive(val) { if (this.zenFocusController) this.zenFocusController.isZenActive = Boolean(val); }
+  get zenTimer() { return this.zenFocusController ? this.zenFocusController.zenTimer : null; }
+  set zenTimer(val) { if (this.zenFocusController) this.zenFocusController.zenTimer = val; }
+
+  get isFlowRecapVisible() { return this.recapController ? this.recapController.isFlowRecapVisible : false; }
+  set isFlowRecapVisible(val) { if (this.recapController) this.recapController.isFlowRecapVisible = Boolean(val); }
+  get isClassicRecapVisible() { return this.recapController ? this.recapController.isClassicRecapVisible : false; }
+  set isClassicRecapVisible(val) { if (this.recapController) this.recapController.isClassicRecapVisible = Boolean(val); }
+  get activeRecapRun() { return this.recapController ? this.recapController.activeRecapRun : null; }
+  set activeRecapRun(val) { if (this.recapController) this.recapController.activeRecapRun = val; }
+  get activeClassicRecapRun() { return this.recapController ? this.recapController.activeClassicRecapRun : null; }
+  set activeClassicRecapRun(val) { if (this.recapController) this.recapController.activeClassicRecapRun = val; }
+  get lastFlowRunEndTime() { return this.recapController ? this.recapController.lastFlowRunEndTime : 0; }
+  set lastFlowRunEndTime(val) { if (this.recapController) this.recapController.lastFlowRunEndTime = val; }
+  get afkRecapTriggered() { return this.recapController ? this.recapController.afkRecapTriggered : false; }
+  set afkRecapTriggered(val) { if (this.recapController) this.recapController.afkRecapTriggered = Boolean(val); }
 
   isStatsModalOpen() {
     return this.modalView.statsModal && this.modalView.statsModal.style.display !== 'none';
@@ -373,18 +410,10 @@ class GameController {
     // 6. Window resize handler
     if (typeof window !== 'undefined') {
       this._onWindowResize = () => {
-        if (this.isClassicRecapVisible) {
-          const run = this.activeClassicRecapRun || (this.storageService.getLastClassicTest ? this.storageService.getLastClassicTest() : null);
-          const history = run ? ((Array.isArray(run.wpmHistory) && run.wpmHistory.length > 0) ? run.wpmHistory : this._generateFallbackWpmHistory(run)) : [];
-          if (history.length > 0) {
-            this.chartView.render(history, this.chartView.hoveredPointIndex);
-          }
-        } else if (this.isFlowRecapVisible) {
-          const run = this.activeRecapRun || (this.storageService.getLastFlowRun ? this.storageService.getLastFlowRun() : null);
-          if (run && Array.isArray(run.wpmHistory)) {
-            this.chartView.render(run.wpmHistory, this.chartView.hoveredPointIndex);
-          }
-        } else if (!this.sessionModel.isFinished) {
+        if (this.recapController && this.recapController.renderActiveRecapOnResize()) {
+          return;
+        }
+        if (!this.sessionModel.isFinished) {
           this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
           this.ensureWordBuffer(this.sessionModel.currentWordIdx);
         } else {
@@ -395,13 +424,8 @@ class GameController {
     }
 
     // 7. Mouse activity handler to wake Zen Focus mode with wind-up threshold
-    const doc = this._getDoc();
-    if (doc) {
-      this._boundMouseMoveDoc = doc;
-      this._onMouseMove = (e) => {
-        this.handleMouseMove(e);
-      };
-      doc.addEventListener('mousemove', this._onMouseMove);
+    if (this.zenFocusController) {
+      this.zenFocusController.attach(this._getDoc());
     }
 
     // 7. Retroactive sync of achievements from history/save
@@ -564,6 +588,15 @@ class GameController {
     return this.sessionModel ? this.sessionModel.getHiddenFadeDepth() : 4.0;
   }
 
+  _syncHiddenHorizon(hasError = null, wordIdx = null, charIdx = null) {
+    const wIdx = wordIdx !== null ? wordIdx : this.sessionModel.currentWordIdx;
+    const cIdx = charIdx !== null ? charIdx : this.sessionModel.currentCharIdx;
+    const combo = this.getHiddenCombo();
+    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
+    const err = hasError !== null ? hasError : this.sessionModel.hasErrorInCurrentWord();
+    this.stageView.updateHiddenHorizon(wIdx, cIdx, combo, err, null, streak);
+  }
+
   toggleHiddenMode() {
     const current = this.storageService.getHiddenMode ? this.storageService.getHiddenMode() : false;
     const next = !current;
@@ -577,16 +610,7 @@ class GameController {
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(next, method, dist);
     }
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
     return next;
   }
 
@@ -601,16 +625,7 @@ class GameController {
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(isHidden, method, dist);
     }
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
   }
 
   setHiddenWordDistance(dist) {
@@ -624,16 +639,7 @@ class GameController {
     if (this.hudView.updateHiddenModeState) {
       this.hudView.updateHiddenModeState(isHidden, method, dist);
     }
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
   }
 
   // --- Ghost Pacer Model Delegating Accessors (Backward Compatibility) ---
@@ -768,11 +774,8 @@ class GameController {
     }
     this.pendingHatchedWords = [];
     this.pendingRareEpicUnlocks = [];
-    this.activeRecapRun = null;
-    this.lastFlowRunEndTime = 0;
-    this.afkRecapTriggered = false;
-    if (this.nestView && this.nestView.updateFlowRecapPill) {
-      this.nestView.updateFlowRecapPill(null);
+    if (this.recapController) {
+      this.recapController.resetRpgState();
     }
   }
 
@@ -1023,11 +1026,9 @@ class GameController {
     // Finalize any active qualifying Flow Run before resetting session
     this._finalizeActiveFlowRun();
     this.classicRunMods = null;
-    this.isFlowRecapVisible = false;
-    this.isClassicRecapVisible = false;
-    this.activeClassicRecapRun = null;
-    this.lastFlowRunEndTime = 0;
-    this.afkRecapTriggered = false;
+    if (this.recapController) {
+      this.recapController.resetSessionFlags();
+    }
 
     this.stopGhostPacer(true);
     if (this.stageView.setGhostVisible) {
@@ -1266,10 +1267,8 @@ class GameController {
     this.stageView.updateLetter(this.sessionModel.currentWordIdx, charIdx, isCorrect, isExtra, char);
     this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
 
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
     const hasErr = isExtra || !isCorrect || this.sessionModel.hasErrorInCurrentWord();
-    this.stageView.updateHiddenHorizon(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx, combo, hasErr, null, streak);
+    this._syncHiddenHorizon(hasErr);
 
     this.triggerGhostActivity();
     this.audioService.playKey(false, this.currentMode === 'flow' ? this.flowModel.flowStreak : 0);
@@ -1289,16 +1288,7 @@ class GameController {
           this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
           this.triggerGhostActivity();
           this.flowModel.recordKeystroke();
-          const combo = this.getHiddenCombo();
-          const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-          this.stageView.updateHiddenHorizon(
-            this.sessionModel.currentWordIdx,
-            this.sessionModel.currentCharIdx,
-            combo,
-            this.sessionModel.hasErrorInCurrentWord(),
-            null,
-            streak
-          );
+          this._syncHiddenHorizon();
         }
       }
       return;
@@ -1311,16 +1301,7 @@ class GameController {
     this.flowModel.recordKeystroke();
     this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
     this.triggerGhostActivity();
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(
-      this.sessionModel.currentWordIdx,
-      this.sessionModel.currentCharIdx,
-      combo,
-      this.sessionModel.hasErrorInCurrentWord(),
-      null,
-      streak
-    );
+    this._syncHiddenHorizon();
   }
 
   handleSpace() {
@@ -1342,265 +1323,286 @@ class GameController {
     const isHadBackspace = this.sessionModel.hadBackspaceOnCurrentWord;
 
     const res = this.sessionModel.submitWord();
-    const liveWpm = res.liveWpm;
     const hasUncorrectedErrors = res.hasErrors;
 
     if (this.currentMode === 'flow') {
-      // Fluid pending clear on first completed word
-      if (this.eggNestModel.clearRevealedSlots()) {
-        this.nestView.render(this.eggNestModel);
-      }
-
-      const gameState = this.storageService.getGameSave();
-      const basketCount = (gameState.eggBasket || []).length;
-      const wordMeta = this.wordsModel.getWordByText(currentWordText) || this.wordsModel.getWord(1);
-      let baseXp = wordMeta.reward || 10;
-      if (this.storageService.getHiddenMode && this.storageService.getHiddenMode()) {
-        baseXp = Math.round(baseXp * 1.15);
-      }
-      const prevMomentum = this.flowModel.momentum;
-      const evalRes = this.flowModel.evaluateWord(hasUncorrectedErrors, liveWpm, isHadBackspace, basketCount, baseXp);
-      const earnedXp = evalRes.earnedXp;
-
-      // Flow Run Performance Recap tracking (>=85% start, >=50% continuation floor)
-      const unlockedRanksCount = (gameState.unlockedRanks || [1]).length;
-      const wasFlowRunActive = Boolean(this.sessionModel.flowRun);
-      const isCleanWord = !hasUncorrectedErrors && !isHadBackspace;
-      const completedFlowRun = this.sessionModel.recordFlowRunWord
-        ? this.sessionModel.recordFlowRunWord(isCleanWord, liveWpm, this.flowModel.momentum, unlockedRanksCount)
-        : null;
-      if (!wasFlowRunActive && this.sessionModel.flowRun) {
-        // Record the mods the run is started with, so toggling one mid-run can't relabel it
-        this.sessionModel.flowRun.mods = this._getActiveModsSnapshot('flow');
-        this.lastFlowTickTime = Date.now();
-        this.lastFlowRunEndTime = 0;
-        this.afkRecapTriggered = false;
-      }
-      if (completedFlowRun) {
-        this.handleFlowRunCompleted(completedFlowRun);
-      }
-
-      // Cushion & Feat tracking: absorbed a typo / pace stumble in Apex without dropping below 85%
-      if (this.cushionAbsorbedState && this.flowModel.momentum >= 100) {
-        this.triggerAchievementEvent('cushion_recovered');
-        this.cushionAbsorbedState = false;
-      }
-      if ((isHadBackspace || liveWpm < this.flowModel.targetWpm) && prevMomentum >= 100 && this.flowModel.momentum >= 85 && this.flowModel.momentum < 100) {
-        this.cushionAbsorbedState = true;
-      }
-      if (this.flowModel.momentum < 85) {
-        this.cushionAbsorbedState = false;
-      }
-
-      if (this.hatchModeEnteredMomentum !== null) {
-        if (this.flowModel.momentum >= 85 && this.hatchModeEnteredMomentum >= 85) {
-          this.triggerAchievementEvent('in_stride_crack');
-        }
-        this.hatchModeEnteredMomentum = null;
-      }
-
-      // Flow duration tracking
-      const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-      let flowSeconds = 0;
-      if (this.flowModel.momentum >= 85) {
-        if (!this.flowStartTime) this.flowStartTime = nowMs;
-        flowSeconds = Math.round((nowMs - this.flowStartTime) / 1000);
-      } else {
-        this.flowStartTime = null;
-      }
-
-      // Apex overspin words tracking
-      if (this.flowModel.momentum >= 118) {
-        this.consecutiveApexWords = (this.consecutiveApexWords || 0) + 1;
-      } else {
-        this.consecutiveApexWords = 0;
-      }
-
-      // Ghost pacer flow race tracking
-      if (this.ghostEnabled && this.isGhostRunning) {
-        const playerChars = this.getCharCumulativeIndex(this.sessionModel.currentWordIdx, 0);
-        if (playerChars > this.ghostTotalChars && liveWpm > this.ghostSpeed) {
-          this.ghostConsecutiveWords = (this.ghostConsecutiveWords || 0) + 1;
-        } else {
-          this.ghostConsecutiveWords = 0;
-        }
-      }
-
-      const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
-      const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
-      const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
-      const hiddenCombo = this.getHiddenCombo();
-      const hiddenStreak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-
-      this.triggerAchievementEvent('word_completed', {
-        flowStreak: evalRes.flowStreak,
-        burstWpm: liveWpm,
-        wordLength: currentWordText.length,
-        momentum: this.flowModel.momentum,
-        consecutiveApexWords: this.consecutiveApexWords,
-        flowSeconds: flowSeconds,
-        isHidden: Boolean(isHiddenMode),
-        hiddenMethod: hiddenMethod,
-        hiddenWordDistance: hiddenWordDist,
-        hiddenCombo: hiddenCombo,
-        hiddenStreak: hiddenStreak,
-        beatGhost: this.ghostConsecutiveWords > 0,
-        ghostConsecutiveWords: this.ghostConsecutiveWords,
-        ghostSpeed: this.ghostSpeed
-      });
-
-      // Persist high streak if improved
-      this.storageService.updateHighStreak(evalRes.highStreak);
-
-      // Add XP & Check Level-Up
-      const xpRes = this.storageService.addXp(earnedXp);
-      this.updateLevelHud();
-
-      const isRainbow = this.flowModel.momentum >= 100;
-      this.hudView.spawnXpToast(earnedXp, evalRes.multiplier, wordEl, false, isRainbow);
-
-      if (xpRes.leveledUp) {
-        this.audioService.playLevelUp();
-        const curSave = this.storageService.getGameSave();
-        const curBasket = curSave.eggBasket || [];
-        if (curBasket.length < 3) {
-          const bonusEgg = this.wordsModel.rollEgg(
-            curSave.unlockedRanks,
-            evalRes.flowStreak,
-            xpRes.bonusEggRarity,
-            curSave.wordStats,
-            this.flowModel.targetWpm,
-            curBasket,
-            this.bigramLedger
-          );
-          this.storageService.addEgg(bonusEgg);
-          this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
-          this.nestView.render(this.eggNestModel);
-          this.hudView.spawnXpToast(`LVL UP! 🎁 ${bonusEgg.name}`, 1.0, wordEl, true);
-        }
-
-        // Check for newly unlocked cosmetics on level-up
-        if (this.cosmeticsModel && this.cosmeticsModel.getNewlyUnlockedOnLevelUp) {
-          const unlockedCosmetics = this.cosmeticsModel.getNewlyUnlockedOnLevelUp(
-            xpRes.oldLevel,
-            xpRes.newLevel,
-            curSave.achievements || {}
-          );
-          this._notifyUnlockedCosmetics(unlockedCosmetics);
-        }
-      }
-
-      // Deterministic Egg Incubation Spawn
-      if (evalRes.eggRollSuccess) {
-        const freshSave = this.storageService.getGameSave();
-        const freshBasket = freshSave.eggBasket || [];
-        if (freshBasket.length < 3) {
-          const droppedEgg = this.wordsModel.rollEgg(
-            freshSave.unlockedRanks,
-            evalRes.flowStreak,
-            null,
-            freshSave.wordStats,
-            this.flowModel.targetWpm,
-            freshBasket,
-            this.bigramLedger
-          );
-          this.storageService.addEgg(droppedEgg);
-          this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
-          this.nestView.render(this.eggNestModel);
-          this.nestView.triggerMaterialize();
-          this.audioService.playEggDrop();
-          this.hudView.spawnXpToast(`🥚 ${droppedEgg.name}!`, 1.0, wordEl, true);
-        }
-      }
-
-      // Persist eggCharge and update under-track & ambient aura
-      this.storageService.updateEggCharge(evalRes.eggCharge);
-      const updatedBasket = (this.storageService.getGameSave().eggBasket || []).length;
-      this.nestView.updateIncubation(
-        evalRes.eggCharge,
-        evalRes.comboTier,
-        updatedBasket >= 3
-      );
-
-      // Update SRS telemetry
-      this.storageService.updateWordStat(wordMeta.rank, hasUncorrectedErrors, isHadBackspace, liveWpm, this.flowModel.targetWpm, res.wordDurationSec || 0);
-      if (hasUncorrectedErrors) {
-        this.wordsModel.recordPatternError(wordMeta.tags);
-      } else {
-        this.wordsModel.recordPatternHit(wordMeta.tags);
-      }
-      this.triggerAchievementEvent('lexicon_updated');
-
-      // Persist Bigram Ledger
-      if (this.bigramLedger) {
-        this.storageService.saveBigramLedger(this.bigramLedger.toJSON());
-      }
-
-      this.hudView.updateFlowGauge(
-        liveWpm,
-        this.flowModel.targetWpm,
-        this.flowModel.momentum,
-        evalRes.multiplier,
-        evalRes.eggChance,
-        (this.storageService.getGameSave().unlockedRanks || [1]).length
-      );
-      this.stageView.setPacePaused(hasUncorrectedErrors || liveWpm < this.flowModel.targetWpm);
-
-      // Release held Rare/Epic unlocks if flow momentum has dipped below 90%
-      if (this.flowModel.momentum < 90 && this.pendingRareEpicUnlocks && this.pendingRareEpicUnlocks.length > 0) {
-        const released = this.pendingRareEpicUnlocks.shift();
-        this.pendingHatchedWords.push(released);
-      }
-
-      // If pending hatched words are ready to induce mid-stream
-      if (this.pendingHatchedWords && this.pendingHatchedWords.length > 0) {
-        const nextHatched = this.pendingHatchedWords.shift();
-        const curSave = this.storageService.getGameSave();
-        const sandwich = this.wordsModel.createSandwich(
-          nextHatched.word,
-          curSave.unlockedRanks,
-          curSave.wordStats,
-          this.bigramLedger
-        );
-        const insertPos = this.sessionModel.currentWordIdx + 3;
-        const insertBoundaryChars = this.getCharCumulativeIndex(insertPos, 0);
-        this.sessionModel.insertWordsAt(insertPos, sandwich);
-        this.stageView.insertWordsAt(insertPos, sandwich);
-        if (this.ghostEnabled && this.ghostTotalChars >= insertBoundaryChars) {
-          if (this.ghostPacerModel) {
-            this.ghostPacerModel.compensateInsertedWords(sandwich);
-          } else {
-            this.ghostTotalChars += sandwich.reduce((sum, w) => sum + w.length + 1, 0);
-          }
-        }
-      }
+      this._processFlowWordSubmission(currentWordText, wordEl, res, isHadBackspace);
     } else {
-      // Classic Mode: evaluate Hidden Mode horizon combos & streaks on word completion
-      const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
-      if (isHiddenMode) {
-        const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
-        const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
-        this.triggerAchievementEvent('word_completed', {
-          isHidden: true,
-          hiddenMethod,
-          hiddenWordDistance: hiddenWordDist,
-          hiddenCombo: this.getHiddenCombo(),
-          hiddenStreak: this.sessionModel ? this.sessionModel.wordStreak : 0
-        });
-      }
+      this._evaluateClassicHiddenWordAchievement();
     }
 
     const prevIdx = this.sessionModel.currentWordIdx - 1;
     const nextIdx = this.sessionModel.currentWordIdx;
     this.stageView.advanceWord(prevIdx, nextIdx, hasUncorrectedErrors);
     this.stageView.updateCaret(nextIdx, 0);
-    const combo = this.getHiddenCombo();
-    const streak = this.sessionModel ? this.sessionModel.wordStreak : 0;
-    this.stageView.updateHiddenHorizon(nextIdx, 0, combo, false, null, streak);
+    this._syncHiddenHorizon(false, nextIdx, 0);
     this.triggerGhostActivity();
 
     // Dynamic infinite stream appending: keep runway full well ahead of line 3
     this.ensureWordBuffer(nextIdx);
+  }
+
+  _processFlowWordSubmission(currentWordText, wordEl, res, isHadBackspace) {
+    const liveWpm = res.liveWpm;
+    const hasUncorrectedErrors = res.hasErrors;
+
+    // Fluid pending clear on first completed word
+    if (this.eggNestModel.clearRevealedSlots()) {
+      this.nestView.render(this.eggNestModel);
+    }
+
+    const gameState = this.storageService.getGameSave();
+    const basketCount = (gameState.eggBasket || []).length;
+    const wordMeta = this.wordsModel.getWordByText(currentWordText) || this.wordsModel.getWord(1);
+    let baseXp = wordMeta.reward || 10;
+    if (this.storageService.getHiddenMode && this.storageService.getHiddenMode()) {
+      baseXp = Math.round(baseXp * 1.15);
+    }
+
+    const prevMomentum = this.flowModel.momentum;
+    const evalRes = this.flowModel.evaluateWord(hasUncorrectedErrors, liveWpm, isHadBackspace, basketCount, baseXp);
+    const earnedXp = evalRes.earnedXp;
+
+    // Flow Run Performance Recap tracking (>=85% start, >=50% continuation floor)
+    const unlockedRanksCount = (gameState.unlockedRanks || [1]).length;
+    const wasFlowRunActive = Boolean(this.sessionModel.flowRun);
+    const isCleanWord = !hasUncorrectedErrors && !isHadBackspace;
+    const completedFlowRun = this.sessionModel.recordFlowRunWord
+      ? this.sessionModel.recordFlowRunWord(isCleanWord, liveWpm, this.flowModel.momentum, unlockedRanksCount)
+      : null;
+    if (!wasFlowRunActive && this.sessionModel.flowRun) {
+      // Record the mods the run is started with, so toggling one mid-run can't relabel it
+      this.sessionModel.flowRun.mods = this._getActiveModsSnapshot('flow');
+      this.lastFlowTickTime = Date.now();
+      this.lastFlowRunEndTime = 0;
+      this.afkRecapTriggered = false;
+    }
+    if (completedFlowRun) {
+      this.handleFlowRunCompleted(completedFlowRun);
+    }
+
+    this._evaluateFlowWordAchievements(evalRes, currentWordText, liveWpm, prevMomentum, isHadBackspace);
+
+    // Persist high streak if improved
+    this.storageService.updateHighStreak(evalRes.highStreak);
+
+    // Add XP & Check Level-Up
+    const xpRes = this.storageService.addXp(earnedXp);
+    this.updateLevelHud();
+
+    const isRainbow = this.flowModel.momentum >= 100;
+    this.hudView.spawnXpToast(earnedXp, evalRes.multiplier, wordEl, false, isRainbow);
+
+    if (xpRes.leveledUp) {
+      this._handleLevelUpReward(xpRes, evalRes, wordEl);
+    }
+
+    if (evalRes.eggRollSuccess) {
+      this._handleIncubatedEggDrop(evalRes, wordEl);
+    }
+
+    // Persist eggCharge and update under-track & ambient aura
+    this.storageService.updateEggCharge(evalRes.eggCharge);
+    const updatedBasket = (this.storageService.getGameSave().eggBasket || []).length;
+    this.nestView.updateIncubation(
+      evalRes.eggCharge,
+      evalRes.comboTier,
+      updatedBasket >= 3
+    );
+
+    // Update SRS telemetry & pattern heat
+    this.storageService.updateWordStat(wordMeta.rank, hasUncorrectedErrors, isHadBackspace, liveWpm, this.flowModel.targetWpm, res.wordDurationSec || 0);
+    if (hasUncorrectedErrors) {
+      this.wordsModel.recordPatternError(wordMeta.tags);
+    } else {
+      this.wordsModel.recordPatternHit(wordMeta.tags);
+    }
+    this.triggerAchievementEvent('lexicon_updated');
+
+    // Persist Bigram Ledger
+    if (this.bigramLedger) {
+      this.storageService.saveBigramLedger(this.bigramLedger.toJSON());
+    }
+
+    this.hudView.updateFlowGauge(
+      liveWpm,
+      this.flowModel.targetWpm,
+      this.flowModel.momentum,
+      evalRes.multiplier,
+      evalRes.eggChance,
+      (this.storageService.getGameSave().unlockedRanks || [1]).length
+    );
+    this.stageView.setPacePaused(hasUncorrectedErrors || liveWpm < this.flowModel.targetWpm);
+
+    this._inducePendingHatchedWord();
+  }
+
+  _evaluateFlowWordAchievements(evalRes, currentWordText, liveWpm, prevMomentum, isHadBackspace) {
+    // Cushion & Feat tracking: absorbed a typo / pace stumble in Apex without dropping below 85%
+    if (this.cushionAbsorbedState && this.flowModel.momentum >= 100) {
+      this.triggerAchievementEvent('cushion_recovered');
+      this.cushionAbsorbedState = false;
+    }
+    if ((isHadBackspace || liveWpm < this.flowModel.targetWpm) && prevMomentum >= 100 && this.flowModel.momentum >= 85 && this.flowModel.momentum < 100) {
+      this.cushionAbsorbedState = true;
+    }
+    if (this.flowModel.momentum < 85) {
+      this.cushionAbsorbedState = false;
+    }
+
+    if (this.hatchModeEnteredMomentum !== null) {
+      if (this.flowModel.momentum >= 85 && this.hatchModeEnteredMomentum >= 85) {
+        this.triggerAchievementEvent('in_stride_crack');
+      }
+      this.hatchModeEnteredMomentum = null;
+    }
+
+    // Flow duration tracking
+    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    let flowSeconds = 0;
+    if (this.flowModel.momentum >= 85) {
+      if (!this.flowStartTime) this.flowStartTime = nowMs;
+      flowSeconds = Math.round((nowMs - this.flowStartTime) / 1000);
+    } else {
+      this.flowStartTime = null;
+    }
+
+    // Apex overspin words tracking
+    if (this.flowModel.momentum >= 118) {
+      this.consecutiveApexWords = (this.consecutiveApexWords || 0) + 1;
+    } else {
+      this.consecutiveApexWords = 0;
+    }
+
+    // Ghost pacer flow race tracking
+    if (this.ghostEnabled && this.isGhostRunning) {
+      const playerChars = this.getCharCumulativeIndex(this.sessionModel.currentWordIdx, 0);
+      if (playerChars > this.ghostTotalChars && liveWpm > this.ghostSpeed) {
+        this.ghostConsecutiveWords = (this.ghostConsecutiveWords || 0) + 1;
+      } else {
+        this.ghostConsecutiveWords = 0;
+      }
+    }
+
+    const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
+    const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
+    const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
+
+    this.triggerAchievementEvent('word_completed', {
+      flowStreak: evalRes.flowStreak,
+      burstWpm: liveWpm,
+      wordLength: currentWordText.length,
+      momentum: this.flowModel.momentum,
+      consecutiveApexWords: this.consecutiveApexWords,
+      flowSeconds: flowSeconds,
+      isHidden: Boolean(isHiddenMode),
+      hiddenMethod: hiddenMethod,
+      hiddenWordDistance: hiddenWordDist,
+      hiddenCombo: this.getHiddenCombo(),
+      hiddenStreak: this.sessionModel ? this.sessionModel.wordStreak : 0,
+      beatGhost: this.ghostConsecutiveWords > 0,
+      ghostConsecutiveWords: this.ghostConsecutiveWords,
+      ghostSpeed: this.ghostSpeed
+    });
+  }
+
+  _handleLevelUpReward(xpRes, evalRes, wordEl) {
+    this.audioService.playLevelUp();
+    const curSave = this.storageService.getGameSave();
+    const curBasket = curSave.eggBasket || [];
+    if (curBasket.length < 3) {
+      const bonusEgg = this.wordsModel.rollEgg(
+        curSave.unlockedRanks,
+        evalRes.flowStreak,
+        xpRes.bonusEggRarity,
+        curSave.wordStats,
+        this.flowModel.targetWpm,
+        curBasket,
+        this.bigramLedger
+      );
+      this.storageService.addEgg(bonusEgg);
+      this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
+      this.nestView.render(this.eggNestModel);
+      this.hudView.spawnXpToast(`LVL UP! 🎁 ${bonusEgg.name}`, 1.0, wordEl, true);
+    }
+
+    // Check for newly unlocked cosmetics on level-up
+    if (this.cosmeticsModel && this.cosmeticsModel.getNewlyUnlockedOnLevelUp) {
+      const unlockedCosmetics = this.cosmeticsModel.getNewlyUnlockedOnLevelUp(
+        xpRes.oldLevel,
+        xpRes.newLevel,
+        curSave.achievements || {}
+      );
+      this._notifyUnlockedCosmetics(unlockedCosmetics);
+    }
+  }
+
+  _handleIncubatedEggDrop(evalRes, wordEl) {
+    const freshSave = this.storageService.getGameSave();
+    const freshBasket = freshSave.eggBasket || [];
+    if (freshBasket.length < 3) {
+      const droppedEgg = this.wordsModel.rollEgg(
+        freshSave.unlockedRanks,
+        evalRes.flowStreak,
+        null,
+        freshSave.wordStats,
+        this.flowModel.targetWpm,
+        freshBasket,
+        this.bigramLedger
+      );
+      this.storageService.addEgg(droppedEgg);
+      this.eggNestModel.syncBasket(this.storageService.getGameSave().eggBasket);
+      this.nestView.render(this.eggNestModel);
+      this.nestView.triggerMaterialize();
+      this.audioService.playEggDrop();
+      this.hudView.spawnXpToast(`🥚 ${droppedEgg.name}!`, 1.0, wordEl, true);
+    }
+  }
+
+  _inducePendingHatchedWord() {
+    // Release held Rare/Epic unlocks if flow momentum has dipped below 90%
+    if (this.flowModel.momentum < 90 && this.pendingRareEpicUnlocks && this.pendingRareEpicUnlocks.length > 0) {
+      const released = this.pendingRareEpicUnlocks.shift();
+      this.pendingHatchedWords.push(released);
+    }
+
+    // If pending hatched words are ready to induce mid-stream
+    if (this.pendingHatchedWords && this.pendingHatchedWords.length > 0) {
+      const nextHatched = this.pendingHatchedWords.shift();
+      const curSave = this.storageService.getGameSave();
+      const sandwich = this.wordsModel.createSandwich(
+        nextHatched.word,
+        curSave.unlockedRanks,
+        curSave.wordStats,
+        this.bigramLedger
+      );
+      const insertPos = this.sessionModel.currentWordIdx + 3;
+      const insertBoundaryChars = this.getCharCumulativeIndex(insertPos, 0);
+      this.sessionModel.insertWordsAt(insertPos, sandwich);
+      this.stageView.insertWordsAt(insertPos, sandwich);
+      if (this.ghostEnabled && this.ghostTotalChars >= insertBoundaryChars) {
+        if (this.ghostPacerModel) {
+          this.ghostPacerModel.compensateInsertedWords(sandwich);
+        } else {
+          this.ghostTotalChars += sandwich.reduce((sum, w) => sum + w.length + 1, 0);
+        }
+      }
+    }
+  }
+
+  _evaluateClassicHiddenWordAchievement() {
+    const isHiddenMode = (this.sessionModel && this.sessionModel.hiddenMode) || (this.storageService && this.storageService.getHiddenMode && this.storageService.getHiddenMode());
+    if (isHiddenMode) {
+      const hiddenMethod = (this.storageService && this.storageService.getHiddenMethod) ? this.storageService.getHiddenMethod() : 'word';
+      const hiddenWordDist = (this.storageService && this.storageService.getHiddenWordDistance) ? this.storageService.getHiddenWordDistance() : 1;
+      this.triggerAchievementEvent('word_completed', {
+        isHidden: true,
+        hiddenMethod,
+        hiddenWordDistance: hiddenWordDist,
+        hiddenCombo: this.getHiddenCombo(),
+        hiddenStreak: this.sessionModel ? this.sessionModel.wordStreak : 0
+      });
+    }
   }
 
   /**
@@ -1775,133 +1777,35 @@ class GameController {
   }
 
   _finalizeActiveFlowRun() {
-    if (this.sessionModel && this.sessionModel.flowRun && this.sessionModel.endFlowRun) {
-      const gameSave = this.storageService.getGameSave ? this.storageService.getGameSave() : {};
-      const unlockedCount = (gameSave.unlockedRanks || [1]).length;
-      const completedRun = this.sessionModel.endFlowRun(unlockedCount);
-      if (completedRun) {
-        this.handleFlowRunCompleted(completedRun);
-      }
-    }
+    if (this.recapController) this.recapController.finalizeActiveFlowRun();
   }
 
   handleFlowRunCompleted(completedRun) {
-    if (!completedRun) return;
-    if (!completedRun.mods) {
-      completedRun.mods = this._getActiveModsSnapshot('flow');
-    }
-    const saved = (this.storageService && this.storageService.recordFlowRun)
-      ? this.storageService.recordFlowRun(completedRun)
-      : completedRun;
-    this.activeRecapRun = saved;
-    this.lastFlowRunEndTime = Date.now();
-    this.afkRecapTriggered = false;
-    if (this.nestView && this.nestView.updateFlowRecapPill && this.currentMode === 'flow') {
-      this.nestView.updateFlowRecapPill(saved);
-    }
+    if (this.recapController) this.recapController.handleFlowRunCompleted(completedRun);
   }
 
   openFlowRecap(isAfk = false, customRun = null) {
-    if (this.currentMode !== 'flow' && !customRun) return false;
-    if (!isAfk && !customRun && this.sessionModel && this.sessionModel.flowRun) {
-      this._finalizeActiveFlowRun();
-    }
-    const runToDisplay = customRun
-      || this.activeRecapRun
-      || (this.sessionModel && this.sessionModel.lastCompletedFlowRun)
-      || (this.storageService && this.storageService.getLastFlowRun ? this.storageService.getLastFlowRun() : null);
-    if (!runToDisplay) return false;
-
-    this.activeRecapRun = runToDisplay;
-    this.isFlowRecapVisible = true;
-    this.stopGhostPacer(false);
-    if (this.stageView && this.stageView.setGhostVisible) {
-      this.stageView.setGhostVisible(false);
-    }
-    if (this.modalView && this.modalView.showFlowRecap) {
-      this.modalView.showFlowRecap(runToDisplay, isAfk);
-    }
-    if (this.chartView && Array.isArray(runToDisplay.wpmHistory)) {
-      this.chartView.render(runToDisplay.wpmHistory);
-    }
-    return true;
+    return this.recapController ? this.recapController.openFlowRecap(isAfk, customRun) : false;
   }
 
   dismissFlowRecap(isTypingWake = false) {
-    if (!this.isFlowRecapVisible) return false;
-    this.isFlowRecapVisible = false;
-    if (this.modalView && this.modalView.hideClassicResults) {
-      this.modalView.hideClassicResults();
-    }
-    if (this.stageView) {
-      this.stageView.focusInput();
-      this.stageView.updateCaret(this.sessionModel.currentWordIdx, this.sessionModel.currentCharIdx);
-    }
-    return true;
+    return this.recapController ? this.recapController.dismissFlowRecap(isTypingWake) : false;
   }
 
   toggleFlowRecap() {
-    if (this.isFlowRecapVisible) {
-      return this.dismissFlowRecap(false);
-    }
-    return this.openFlowRecap(false);
+    return this.recapController ? this.recapController.toggleFlowRecap() : false;
   }
 
   openClassicRecap(customRun = null) {
-    if (this.currentMode !== 'classic' && !customRun) return false;
-    const runToDisplay = customRun
-      || this.activeClassicRecapRun
-      || (this.storageService && this.storageService.getLastClassicTest ? this.storageService.getLastClassicTest() : null);
-    if (!runToDisplay) return false;
-
-    this.activeClassicRecapRun = runToDisplay;
-    this.isClassicRecapVisible = true;
-    this.stopGhostPacer(false);
-    if (this.stageView && this.stageView.setGhostVisible) {
-      this.stageView.setGhostVisible(false);
-    }
-    if (this.modalView && this.modalView.showClassicResults) {
-      this.modalView.showClassicResults(runToDisplay);
-    }
-    const history = (Array.isArray(runToDisplay.wpmHistory) && runToDisplay.wpmHistory.length > 0)
-      ? runToDisplay.wpmHistory
-      : this._generateFallbackWpmHistory(runToDisplay);
-    if (this.chartView && history.length > 0) {
-      this.chartView.render(history);
-    }
-    return true;
+    return this.recapController ? this.recapController.openClassicRecap(customRun) : false;
   }
 
   dismissClassicRecap() {
-    if (!this.isClassicRecapVisible) return false;
-    this.isClassicRecapVisible = false;
-    this.activeClassicRecapRun = null;
-    if (this.modalView && this.modalView.hideClassicResults) {
-      this.modalView.hideClassicResults();
-    }
-    this.resetTest();
-    return true;
+    return this.recapController ? this.recapController.dismissClassicRecap() : false;
   }
 
   _generateFallbackWpmHistory(item) {
-    if (!item) return [];
-    const dur = Math.max(1, item.duration || 30);
-    const w = item.wpm || 0;
-    const raw = item.rawWpm ?? w;
-    const fallback = [];
-    for (let s = 1; s <= dur; s++) {
-      fallback.push({
-        second: s,
-        time: s,
-        wpm: w,
-        rawWpm: raw,
-        raw: raw,
-        burstWpm: w,
-        errors: 0,
-        fixed: 0
-      });
-    }
-    return fallback;
+    return this.recapController ? this.recapController.generateFallbackWpmHistory(item) : [];
   }
 
   _getDoc() {
@@ -1913,109 +1817,19 @@ class GameController {
   }
 
   activateZenFocus() {
-    this._resetZenMouseTracker();
-    if (this.isZenActive) return;
-    this.isZenActive = true;
-    const doc = this._getDoc();
-    if (doc) {
-      const appEl = (typeof doc.getElementById === 'function') ? (doc.getElementById('app') || doc.body) : doc.body;
-      if (appEl && appEl.classList) appEl.classList.add('zen-active');
-    }
+    if (this.zenFocusController) this.zenFocusController.activate();
   }
 
   deactivateZenFocus() {
-    this._resetZenMouseTracker();
-    if (this.zenTimer) {
-      clearTimeout(this.zenTimer);
-      this.zenTimer = null;
-    }
-    if (!this.isZenActive) return;
-    this.isZenActive = false;
-    const doc = this._getDoc();
-    if (doc) {
-      const appEl = (typeof doc.getElementById === 'function') ? (doc.getElementById('app') || doc.body) : doc.body;
-      if (appEl && appEl.classList) appEl.classList.remove('zen-active');
-    }
+    if (this.zenFocusController) this.zenFocusController.deactivate();
   }
 
   onTypingActivity() {
-    this._resetZenMouseTracker();
-    this.activateZenFocus();
-    if (this.zenTimer) clearTimeout(this.zenTimer);
-    this.zenTimer = setTimeout(() => {
-      this.deactivateZenFocus();
-    }, 1000);
+    if (this.zenFocusController) this.zenFocusController.onTypingActivity();
   }
 
   handleMouseMove(e) {
-    if (!this.isZenActive) {
-      this._resetZenMouseTracker();
-      return;
-    }
-
-    const now = (e && typeof e.timeStamp === 'number' && e.timeStamp > 0) ? e.timeStamp : Date.now();
-    const x = (e && typeof e.clientX === 'number') ? e.clientX : null;
-    const y = (e && typeof e.clientY === 'number') ? e.clientY : null;
-
-    // Reset tracker if previous movement stopped for more than 300ms
-    if (this._zenMouseLastTime && (now - this._zenMouseLastTime > 300)) {
-      this._resetZenMouseTracker();
-    }
-
-    if (!this._zenMouseStartTime) {
-      this._zenMouseStartTime = now;
-      this._zenMouseLastTime = now;
-      this._zenMouseLastX = x;
-      this._zenMouseLastY = y;
-      this._zenMouseDistance = 0;
-      this._scheduleZenMouseReset();
-      return;
-    }
-
-    this._zenMouseLastTime = now;
-
-    // Accumulate movement distance if coordinates are present
-    if (x !== null && y !== null && this._zenMouseLastX !== null && this._zenMouseLastY !== null) {
-      const dx = x - this._zenMouseLastX;
-      const dy = y - this._zenMouseLastY;
-      this._zenMouseDistance += Math.hypot(dx, dy);
-      this._zenMouseLastX = x;
-      this._zenMouseLastY = y;
-    }
-
-    this._scheduleZenMouseReset();
-
-    const elapsed = now - this._zenMouseStartTime;
-    const hasCoordinates = (x !== null && y !== null);
-    const meetsDistance = !hasCoordinates || this._zenMouseDistance >= 30;
-
-    // Wind-up threshold: requires sustained interaction (>= 250ms) AND minimum movement distance if coordinates present,
-    // or fast intentional swipe (>= 120px) over at least 100ms
-    if ((elapsed >= 250 && meetsDistance) || (elapsed >= 100 && this._zenMouseDistance >= 120)) {
-      this._resetZenMouseTracker();
-      this.deactivateZenFocus();
-    }
-  }
-
-  _scheduleZenMouseReset() {
-    if (this._zenMouseResetTimer) {
-      clearTimeout(this._zenMouseResetTimer);
-    }
-    this._zenMouseResetTimer = setTimeout(() => {
-      this._resetZenMouseTracker();
-    }, 300);
-  }
-
-  _resetZenMouseTracker() {
-    if (this._zenMouseResetTimer) {
-      clearTimeout(this._zenMouseResetTimer);
-      this._zenMouseResetTimer = null;
-    }
-    this._zenMouseStartTime = null;
-    this._zenMouseLastTime = null;
-    this._zenMouseLastX = null;
-    this._zenMouseLastY = null;
-    this._zenMouseDistance = 0;
+    if (this.zenFocusController) this.zenFocusController.handleMouseMove(e);
   }
 
   openStats(tab = 'flow') {
@@ -2094,28 +1908,14 @@ class GameController {
 
           // If active Flow Run decayed below the 50% continuation floor, finalize it
           if (this.sessionModel.flowRun && this.flowModel.momentum < 50) {
-            const completedRun = this.sessionModel.endFlowRun
-              ? this.sessionModel.endFlowRun(unlockedCount)
-              : null;
-            if (completedRun) {
-              this.handleFlowRunCompleted(completedRun);
-            }
+            this._finalizeActiveFlowRun();
           }
         }
       }
 
       // 3. Check 7-second AFK auto-crossfade after a qualifying Flow Run ends
-      if (
-        !this.sessionModel.flowRun &&
-        !this.isFlowRecapVisible &&
-        !this.afkRecapTriggered &&
-        this.lastFlowRunEndTime > 0
-      ) {
-        const lastActivity = Math.max(this.lastFlowRunEndTime, this.flowModel.lastKeystrokeTime || 0);
-        if (now - lastActivity >= 7000) {
-          this.afkRecapTriggered = true;
-          this.openFlowRecap(true);
-        }
+      if (this.recapController) {
+        this.recapController.checkAfkAutoRecap(now);
       }
     }, 200);
   }
@@ -2176,12 +1976,9 @@ class GameController {
   }
 
   destroy() {
-    if (this._onMouseMove && this._boundMouseMoveDoc) {
-      this._boundMouseMoveDoc.removeEventListener('mousemove', this._onMouseMove);
-      this._onMouseMove = null;
-      this._boundMouseMoveDoc = null;
+    if (this.zenFocusController) {
+      this.zenFocusController.destroy();
     }
-    this.deactivateZenFocus();
     if (this._onWindowResize && typeof window !== 'undefined') {
       window.removeEventListener('resize', this._onWindowResize);
       this._onWindowResize = null;
