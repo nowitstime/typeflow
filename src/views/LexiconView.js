@@ -45,12 +45,12 @@ class LexiconView {
   }
 
   _getDoc() {
+    if (this.deckWordsScroll && this.deckWordsScroll.ownerDocument) return this.deckWordsScroll.ownerDocument;
+    if (this.lexiconWordModal && this.lexiconWordModal.ownerDocument) return this.lexiconWordModal.ownerDocument;
     if (this._getDocFn) {
       const d = this._getDocFn();
       if (d) return d;
     }
-    if (this.deckWordsScroll && this.deckWordsScroll.ownerDocument) return this.deckWordsScroll.ownerDocument;
-    if (this.lexiconWordModal && this.lexiconWordModal.ownerDocument) return this.lexiconWordModal.ownerDocument;
     return (typeof document !== 'undefined') ? document : null;
   }
 

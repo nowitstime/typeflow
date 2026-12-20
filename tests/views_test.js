@@ -989,6 +989,7 @@ it('LexiconView works standalone with filtering, search, and Word Inspector moda
     </div>
   `);
   const doc = dom.window.document;
+  const otherDoc = new JSDOM('<div></div>').window.document;
   const lexicon = new LexiconView({
     deckUnlockedCount: doc.getElementById('deck-unlocked-count'),
     lexiconDiscoveredPct: doc.getElementById('lexicon-discovered-pct'),
@@ -1000,26 +1001,59 @@ it('LexiconView works standalone with filtering, search, and Word Inspector moda
     lexiconModalTier: doc.getElementById('lexicon-modal-tier'),
     lexiconModalSrs: doc.getElementById('lexicon-modal-srs'),
     lexiconModalBody: doc.getElementById('lexicon-modal-body')
-  });
+  }, { getDoc: () => otherDoc });
 
-  const metaFn = (rank) => ({
-    rank,
-    word: rank === 1 ? 'the' : 'world',
-    tier: 'STARTER',
-    tierName: 'Starter',
-    tierColor: '#38bdf8',
-    bucketId: 'HOME_CORE',
-    bucketTag: 'Home Core',
-    tags: ['HOME_CORE'],
-    reward: 8
-  });
-  lexicon.render({ unlockedRanks: [1, 2], wordStats: { 1: { seen: 5, avgWpm: 70, bestWpm: 80, streak: 5 } }, targetWpm: 40 }, 'all', metaFn);
-  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 2);
+  // Own element ownerDocument takes precedence over fallback getDoc
+  assert.strictEqual(lexicon._getDoc(), doc);
+
+  const metaMap = {
+    1: { rank: 1, word: 'the', tier: 'STARTER', tierName: 'Starter', tierColor: '#38bdf8', bucketId: 'HOME_CORE', bucketTag: 'Home Core', tags: ['HOME_CORE'], reward: 8 },
+    2: { rank: 2, word: 'world', tier: 'COMMON', tierName: 'Common', tierColor: '#94a3b8', bucketId: 'TOP_ROW', bucketTag: 'Top Row', tags: ['TOP_ROW'], reward: 10 },
+    851: { rank: 851, word: 'zephyr', tier: 'EPIC', tierName: 'Epic', tierColor: '#a855f7', bucketId: 'LEFT_HAND', bucketTag: 'Left Hand', tags: ['LEFT_HAND'], reward: 25 }
+  };
+  const metaFn = (rank) => metaMap[rank] || null;
+  const state = {
+    unlockedRanks: [1, 2, 851],
+    wordStats: { 1: { seen: 5, avgWpm: 70, bestWpm: 80, streak: 5 } },
+    targetWpm: 40
+  };
+
+  lexicon.render(state, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 3);
+
+  // Pattern filtering
+  lexicon.render(state, 'TOP_ROW', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 1);
+  assert.ok(doc.getElementById('deck-words-scroll').children[0].textContent.includes('world'));
+
+  // Rarity filtering
+  lexicon.lexiconRarityFilter = 'EPIC';
+  lexicon.render(state, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 1);
+  assert.ok(doc.getElementById('deck-words-scroll').children[0].textContent.includes('zephyr'));
+  lexicon.lexiconRarityFilter = 'all';
+
+  // Search filtering
+  lexicon.lexiconSearchQuery = 'wor';
+  lexicon.render(state, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 1);
+  assert.ok(doc.getElementById('deck-words-scroll').children[0].textContent.includes('world'));
+  lexicon.lexiconSearchQuery = '';
+
+  // Word Inspector modal open/close
+  lexicon.render(state, 'all', metaFn);
   doc.getElementById('deck-words-scroll').children[0].click();
   assert.strictEqual(lexicon.isWordModalOpen(), true);
   assert.strictEqual(doc.getElementById('lexicon-modal-word').textContent, 'the');
   lexicon.closeWordModal();
   assert.strictEqual(lexicon.isWordModalOpen(), false);
+
+  // ModalView delegating setters propagate cleanly to LexiconView without throwing
+  const mv = new ModalView({ deckWordsScroll: doc.getElementById('deck-words-scroll') });
+  const modalWordEl = doc.getElementById('lexicon-modal-word');
+  mv.lexiconModalWord = modalWordEl;
+  assert.strictEqual(mv.lexiconModalWord, modalWordEl);
+  assert.strictEqual(mv.lexiconView.lexiconModalWord, modalWordEl);
 });
 
 // 5. ChartView Tests

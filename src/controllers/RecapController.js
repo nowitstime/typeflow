@@ -34,6 +34,11 @@ class RecapController {
     this.afkRecapTriggered = false;
   }
 
+  onFlowRunStarted() {
+    this.lastFlowRunEndTime = 0;
+    this.afkRecapTriggered = false;
+  }
+
   resetRpgState() {
     this.activeRecapRun = null;
     this.lastFlowRunEndTime = 0;
@@ -92,6 +97,7 @@ class RecapController {
     if (!runToDisplay) return false;
 
     this.activeRecapRun = runToDisplay;
+    this.isClassicRecapVisible = false;
     this.isFlowRecapVisible = true;
     this.stopGhostPacer(false);
 
@@ -144,6 +150,7 @@ class RecapController {
     if (!runToDisplay) return false;
 
     this.activeClassicRecapRun = runToDisplay;
+    this.isFlowRecapVisible = false;
     this.isClassicRecapVisible = true;
     this.stopGhostPacer(false);
 
@@ -189,8 +196,7 @@ class RecapController {
       const lastActivity = Math.max(this.lastFlowRunEndTime, (flowModel && flowModel.lastKeystrokeTime) || 0);
       if (now - lastActivity >= 7000) {
         this.afkRecapTriggered = true;
-        this.openFlowRecap(true);
-        return true;
+        return this.openFlowRecap(true);
       }
     }
     return false;

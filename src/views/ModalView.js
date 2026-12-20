@@ -132,10 +132,15 @@ class ModalView {
   get lexiconWordModal() { return this.lexiconView ? this.lexiconView.lexiconWordModal : null; }
   set lexiconWordModal(v) { if (this.lexiconView) this.lexiconView.lexiconWordModal = v; }
   get lexiconModalWord() { return this.lexiconView ? this.lexiconView.lexiconModalWord : null; }
+  set lexiconModalWord(v) { if (this.lexiconView) this.lexiconView.lexiconModalWord = v; }
   get lexiconModalRank() { return this.lexiconView ? this.lexiconView.lexiconModalRank : null; }
+  set lexiconModalRank(v) { if (this.lexiconView) this.lexiconView.lexiconModalRank = v; }
   get lexiconModalTier() { return this.lexiconView ? this.lexiconView.lexiconModalTier : null; }
+  set lexiconModalTier(v) { if (this.lexiconView) this.lexiconView.lexiconModalTier = v; }
   get lexiconModalSrs() { return this.lexiconView ? this.lexiconView.lexiconModalSrs : null; }
+  set lexiconModalSrs(v) { if (this.lexiconView) this.lexiconView.lexiconModalSrs = v; }
   get lexiconModalBody() { return this.lexiconView ? this.lexiconView.lexiconModalBody : null; }
+  set lexiconModalBody(v) { if (this.lexiconView) this.lexiconView.lexiconModalBody = v; }
   get currentDeckFilter() { return this.lexiconView ? this.lexiconView.currentDeckFilter : 'all'; }
   set currentDeckFilter(v) { if (this.lexiconView) this.lexiconView.currentDeckFilter = v; }
   get lexiconViewMode() { return this.lexiconView ? this.lexiconView.lexiconViewMode : 'discovered'; }

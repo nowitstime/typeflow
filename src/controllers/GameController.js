@@ -1374,8 +1374,9 @@ class GameController {
       // Record the mods the run is started with, so toggling one mid-run can't relabel it
       this.sessionModel.flowRun.mods = this._getActiveModsSnapshot('flow');
       this.lastFlowTickTime = Date.now();
-      this.lastFlowRunEndTime = 0;
-      this.afkRecapTriggered = false;
+      if (this.recapController) {
+        this.recapController.onFlowRunStarted();
+      }
     }
     if (completedFlowRun) {
       this.handleFlowRunCompleted(completedFlowRun);

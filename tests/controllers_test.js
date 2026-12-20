@@ -1436,17 +1436,21 @@ it('ZenFocusController works standalone with mouse wind-up threshold and clean d
 
 it('RecapController works standalone for Flow/Classic recaps, AFK trigger, and fallback history', () => {
   const { RecapController } = require('../src/controllers/RecapController.js');
+  let mode = 'flow';
   let shownFlow = null;
+  let shownClassic = null;
   let renderedHistory = null;
   let resetCalled = 0;
 
   const recap = new RecapController({
-    getMode: () => 'flow',
+    getMode: () => mode,
     getModalView: () => ({
       showFlowRecap: (run, isAfk) => { shownFlow = { run, isAfk }; },
+      showClassicResults: (run) => { shownClassic = run; },
       hideClassicResults: () => {}
     }),
     getChartView: () => ({
+      hoveredPointIndex: null,
       render: (h) => { renderedHistory = h; }
     }),
     getStageView: () => ({
@@ -1463,20 +1467,53 @@ it('RecapController works standalone for Flow/Classic recaps, AFK trigger, and f
     resetTest: () => { resetCalled += 1; }
   });
 
-  recap.handleFlowRunCompleted({ wpm: 90, duration: 10, wpmHistory: [{ second: 1, wpm: 90 }] });
+  const flowRun = { wpm: 90, duration: 10, wpmHistory: [{ second: 1, wpm: 90 }] };
+  recap.handleFlowRunCompleted(flowRun);
   assert.strictEqual(recap.checkAfkAutoRecap(recap.lastFlowRunEndTime + 2000), false);
   assert.strictEqual(recap.checkAfkAutoRecap(recap.lastFlowRunEndTime + 7500), true);
   assert.strictEqual(recap.isFlowRecapVisible, true);
+  assert.strictEqual(recap.isClassicRecapVisible, false);
   assert.strictEqual(shownFlow.isAfk, true);
   assert.strictEqual(renderedHistory.length, 1);
 
+  // Opening Classic recap while Flow recap is open keeps visibility flags mutually exclusive
+  const classicRun = { wpm: 84, duration: 3 };
+  assert.strictEqual(recap.openClassicRecap(classicRun), true);
+  assert.strictEqual(recap.isClassicRecapVisible, true);
+  assert.strictEqual(recap.isFlowRecapVisible, false);
+  assert.strictEqual(shownClassic, classicRun);
+  assert.strictEqual(renderedHistory.length, 3);
+  assert.strictEqual(recap.renderActiveRecapOnResize(), true);
+
+  // Opening Flow recap clears Classic recap visibility
+  assert.strictEqual(recap.openFlowRecap(false, flowRun), true);
+  assert.strictEqual(recap.isFlowRecapVisible, true);
+  assert.strictEqual(recap.isClassicRecapVisible, false);
   assert.strictEqual(recap.dismissFlowRecap(false), true);
   assert.strictEqual(recap.isFlowRecapVisible, false);
+  assert.strictEqual(recap.renderActiveRecapOnResize(), false);
+
+  // onFlowRunStarted resets AFK tracking state
+  recap.handleFlowRunCompleted(flowRun);
+  recap.onFlowRunStarted();
+  assert.strictEqual(recap.lastFlowRunEndTime, 0);
+  assert.strictEqual(recap.afkRecapTriggered, false);
+
+  // checkAfkAutoRecap returns false when openFlowRecap fails (e.g. non-flow mode)
+  recap.handleFlowRunCompleted(flowRun);
+  mode = 'classic';
+  assert.strictEqual(recap.checkAfkAutoRecap(recap.lastFlowRunEndTime + 7500), false);
+  assert.strictEqual(recap.isFlowRecapVisible, false);
+
+  // dismissClassicRecap triggers resetTest
+  assert.strictEqual(recap.openClassicRecap(classicRun), true);
+  assert.strictEqual(recap.dismissClassicRecap(), true);
+  assert.strictEqual(recap.isClassicRecapVisible, false);
+  assert.strictEqual(resetCalled, 1);
 
   const fallback = recap.generateFallbackWpmHistory({ duration: 5, wpm: 72, rawWpm: 75 });
   assert.strictEqual(fallback.length, 5);
   assert.strictEqual(fallback[4].wpm, 72);
-  assert.strictEqual(resetCalled, 0);
 });
 
 console.log('\n========================================');
