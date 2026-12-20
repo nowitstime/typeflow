@@ -971,6 +971,91 @@ it('ModalView escapes HTML special characters in history rows and Lexicon entrie
   assert.ok(tbody.textContent.includes('<img src=x onerror=alert(1)>'), 'Escaped text should preserve literal string');
 });
 
+it('LexiconView works standalone with filtering, search, and Word Inspector modal', () => {
+  const { LexiconView } = require('../src/views/LexiconView.js');
+  const dom = new JSDOM(`
+    <div id="lexicon-root">
+      <span id="deck-unlocked-count"></span>
+      <span id="lexicon-discovered-pct"></span>
+      <div id="lexicon-progress-bar"></div>
+      <div id="deck-words-scroll"></div>
+      <div id="lexicon-word-modal" style="display: none;">
+        <span id="lexicon-modal-word"></span>
+        <span id="lexicon-modal-rank"></span>
+        <span id="lexicon-modal-tier"></span>
+        <span id="lexicon-modal-srs"></span>
+        <div id="lexicon-modal-body"></div>
+      </div>
+    </div>
+  `);
+  const doc = dom.window.document;
+  const otherDoc = new JSDOM('<div></div>').window.document;
+  const lexicon = new LexiconView({
+    deckUnlockedCount: doc.getElementById('deck-unlocked-count'),
+    lexiconDiscoveredPct: doc.getElementById('lexicon-discovered-pct'),
+    lexiconProgressBar: doc.getElementById('lexicon-progress-bar'),
+    deckWordsScroll: doc.getElementById('deck-words-scroll'),
+    lexiconWordModal: doc.getElementById('lexicon-word-modal'),
+    lexiconModalWord: doc.getElementById('lexicon-modal-word'),
+    lexiconModalRank: doc.getElementById('lexicon-modal-rank'),
+    lexiconModalTier: doc.getElementById('lexicon-modal-tier'),
+    lexiconModalSrs: doc.getElementById('lexicon-modal-srs'),
+    lexiconModalBody: doc.getElementById('lexicon-modal-body')
+  }, { getDoc: () => otherDoc });
+
+  // Own element ownerDocument takes precedence over fallback getDoc
+  assert.strictEqual(lexicon._getDoc(), doc);
+
+  const metaMap = {
+    1: { rank: 1, word: 'the', tier: 'STARTER', tierName: 'Starter', tierColor: '#38bdf8', bucketId: 'HOME_CORE', bucketTag: 'Home Core', tags: ['HOME_CORE'], reward: 8 },
+    2: { rank: 2, word: 'world', tier: 'COMMON', tierName: 'Common', tierColor: '#94a3b8', bucketId: 'TOP_ROW', bucketTag: 'Top Row', tags: ['TOP_ROW'], reward: 10 },
+    851: { rank: 851, word: 'zephyr', tier: 'EPIC', tierName: 'Epic', tierColor: '#a855f7', bucketId: 'LEFT_HAND', bucketTag: 'Left Hand', tags: ['LEFT_HAND'], reward: 25 }
+  };
+  const metaFn = (rank) => metaMap[rank] || null;
+  const state = {
+    unlockedRanks: [1, 2, 851],
+    wordStats: { 1: { seen: 5, avgWpm: 70, bestWpm: 80, streak: 5 } },
+    targetWpm: 40
+  };
+
+  lexicon.render(state, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 3);
+
+  // Pattern filtering
+  lexicon.render(state, 'TOP_ROW', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 1);
+  assert.ok(doc.getElementById('deck-words-scroll').children[0].textContent.includes('world'));
+
+  // Rarity filtering
+  lexicon.lexiconRarityFilter = 'EPIC';
+  lexicon.render(state, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 1);
+  assert.ok(doc.getElementById('deck-words-scroll').children[0].textContent.includes('zephyr'));
+  lexicon.lexiconRarityFilter = 'all';
+
+  // Search filtering
+  lexicon.lexiconSearchQuery = 'wor';
+  lexicon.render(state, 'all', metaFn);
+  assert.strictEqual(doc.getElementById('deck-words-scroll').children.length, 1);
+  assert.ok(doc.getElementById('deck-words-scroll').children[0].textContent.includes('world'));
+  lexicon.lexiconSearchQuery = '';
+
+  // Word Inspector modal open/close
+  lexicon.render(state, 'all', metaFn);
+  doc.getElementById('deck-words-scroll').children[0].click();
+  assert.strictEqual(lexicon.isWordModalOpen(), true);
+  assert.strictEqual(doc.getElementById('lexicon-modal-word').textContent, 'the');
+  lexicon.closeWordModal();
+  assert.strictEqual(lexicon.isWordModalOpen(), false);
+
+  // ModalView delegating setters propagate cleanly to LexiconView without throwing
+  const mv = new ModalView({ deckWordsScroll: doc.getElementById('deck-words-scroll') });
+  const modalWordEl = doc.getElementById('lexicon-modal-word');
+  mv.lexiconModalWord = modalWordEl;
+  assert.strictEqual(mv.lexiconModalWord, modalWordEl);
+  assert.strictEqual(mv.lexiconView.lexiconModalWord, modalWordEl);
+});
+
 // 5. ChartView Tests
 console.log('\n--- 5. ChartView ---');
 

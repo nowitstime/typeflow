@@ -5,7 +5,7 @@
 **The OLED Kinetic Typing Trainer & Incremental Flow-State RPG**
 
 [![Live Demo](https://img.shields.io/badge/Play_Live-nowitstime.github.io%2Ftypeflow-38bdf8?style=for-the-badge&logo=googlechrome&logoColor=white)](https://nowitstime.github.io/typeflow/)
-[![Test Suite](https://img.shields.io/badge/Tests-212%20%2F%20212%20Passing-34d399?style=for-the-badge&logo=node.js&logoColor=white)](#-testing--verification)
+[![Test Suite](https://img.shields.io/badge/Tests-215%20%2F%20215%20Passing-34d399?style=for-the-badge&logo=node.js&logoColor=white)](#-testing--verification)
 [![Dependencies](https://img.shields.io/badge/Runtime_Deps-Zero-a855f7?style=for-the-badge)](#%EF%B8%8F-architecture--engineering)
 [![License: MIT](https://img.shields.io/badge/License-MIT-fbbf24?style=for-the-badge)](LICENSE)
 
@@ -175,16 +175,19 @@ typeflow/
 │   │   ├── NestView.js           # 3-slot egg nest UI, incubation bar & Flow Recap pill
 │   │   ├── HUDView.js            # Atmosphere vignette, Mods popover, Zen Focus & FIFO toasts
 │   │   ├── ChartView.js          # Multi-curve canvas telemetry graph & hover tooltips
+│   │   ├── LexiconView.js        # 1,000-word Lexicon Compendium, search/filters & Word Inspector
 │   │   └── ModalView.js          # 7-tab Command Drawer (Profile, Armory, Trophies, Records, Lexicon, Motor, Config)
 │   ├── controllers/
 │   │   ├── KeyboardController.js # Keystroke routing, input isolation & shortcuts (`;;`, `Tab`, `Esc`)
+│   │   ├── ZenFocusController.js # Active-typing peripheral dimmer & mouse wind-up wake state machine
+│   │   ├── RecapController.js    # Flow & Classic recap display, 7s AFK crossfade & resize rendering
 │   │   └── GameController.js     # Central coordinator, physics ticker & telemetry wiring
 │   └── bootstrap.js              # Dependency injection & startup lifecycle
 ├── tests/
 │   ├── unit_models_test.js       # Headless unit tests for core models (60 tests)
 │   ├── services_test.js          # Storage fallback, SRS & audio synth tests (16 tests)
-│   ├── views_test.js             # DOM-isolated view rendering & Lexicon tests (23 tests)
-│   ├── controllers_test.js       # Controller state machine, Mods & Flow Recap tests (35 tests)
+│   ├── views_test.js             # DOM-isolated view rendering & LexiconView tests (24 tests)
+│   ├── controllers_test.js       # Controller state machine, ZenFocus, Recap & Mods tests (37 tests)
 │   ├── cosmetics_test.js         # Cosmetic Armory, unlocks & style application (9 tests)
 │   ├── ghost_cursor_test.js      # 60fps ghost pacer & sandwich sync tests (15 tests)
 │   ├── classic_recap_test.js     # Classic timeline history & recap inspection tests (7 tests)
@@ -207,7 +210,7 @@ typeflow/
 
 ## 🧪 Testing & Verification
 
-TypeFlow is backed by **11 automated headless test suites** (**212 tests total, 100% pass rate**) running in Node.js (using dev-only `jsdom` for DOM view/controller suites; the shipped app itself has zero runtime dependencies).
+TypeFlow is backed by **11 automated headless test suites** (**215 tests total, 100% pass rate**) running in Node.js (using dev-only `jsdom` for DOM view/controller suites; the shipped app itself has zero runtime dependencies).
 
 ```bash
 # Install dev-only test dependency (jsdom)

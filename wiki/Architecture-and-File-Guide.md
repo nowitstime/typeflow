@@ -70,11 +70,14 @@ typeflow/
 │   │   ├── HUDView.js          # Top navigation, Mods popover, Pace slider, Zen Focus & micro-toasts
 │   │   ├── NestView.js         # 3-slot Egg Nest UI, incubation bar, hatch prompts & Flow Recap pill
 │   │   ├── ChartView.js        # High-DPI HTML5 Canvas telemetry renderer for Classic & Flow Recap graphs
+│   │   ├── LexiconView.js      # 1,000-word Lexicon Compendium grid, filters, search & Word Inspector modal
 │   │   └── ModalView.js        # 7-tab Command Drawer (Profile, Armory, Trophies, Records, Lexicon, Motor, Config)
 │   └── controllers/
 │       ├── GameController.js   # Master coordinator connecting session events, flow math, mods, eggs & modals
+│       ├── ZenFocusController.js # Active-typing peripheral dimming & mouse wind-up wake state machine
+│       ├── RecapController.js  # Flow & Classic recap display, 7s AFK crossfade & resize re-rendering
 │       └── KeyboardController.js # Raw keydown router (`;;` shortcut, Tab hatching, cross-word backspace)
-└── tests/                      # 11 Node.js automated test suites (212 tests) covering models, views, controllers & stress
+└── tests/                      # 11 Node.js automated test suites covering models, views, controllers & stress
 ```
 
 ---
@@ -123,14 +126,20 @@ typeflow/
   - **What it does:** Renders the 3-slot Egg Nest, the under-stage incubation charge bar, crack animations, inline hatch prompts (`tab: hatch`, `type 'egg'`), and the contextual Flow Recap pill (`[;;]`).
 - **[`src/views/ChartView.js`](../src/views/ChartView.js)**
   - **What it does:** Renders the multi-curve HTML5 Canvas performance chart (Cumulative WPM, Instantaneous WPM, Raw WPM, `% Flow`, and Fixed/Unfixed Error markers) with interactive hover tooltips for both Classic results and Flow State Recaps.
+- **[`src/views/LexiconView.js`](../src/views/LexiconView.js)**
+  - **What it does:** Renders the searchable 1,000-word Lexicon Compendium grid (`Discovered` vs. `See All 1,000 (???)`), rarity/mastery/pattern filters, sorting, and the per-word Inspector pop-up modal with SRS and bigram telemetry.
 - **[`src/views/ModalView.js`](../src/views/ModalView.js)**
-  - **What it does:** Renders the 7-tab Command Drawer (`Profile`, `Armory`, `Trophies`, `Records`, `Lexicon`, `Motor`, `Config`), including clickable Classic/Flow history rows, the searchable 1,000-word Lexicon compendium with per-word inspector modal, the filterable Trophy Case, and the Cosmetic Armory with its 6-slot Active Loadout bar.
+  - **What it does:** Renders the 7-tab Command Drawer (`Profile`, `Armory`, `Trophies`, `Records`, `Lexicon`, `Motor`, `Config`), including clickable Classic/Flow history rows, the filterable Trophy Case, the Cosmetic Armory with its 6-slot Active Loadout bar, and delegates Lexicon rendering to `LexiconView`.
 
 ### Controllers, Template & Build (`src/controllers/`, `src/template.html`, `src/bootstrap.js`, `build.py`)
 - **[`src/controllers/KeyboardController.js`](../src/controllers/KeyboardController.js)**
   - **What it does:** Intercepts global keyboard events, isolates input when typing inside number inputs/modals, detects the home-row `;;` double-tap shortcut (within 400ms, suppressing single `;` typos), routes <kbd>Tab</kbd> between Stage and Egg Nest, and handles printable characters, <kbd>Space</kbd>, and <kbd>Backspace</kbd>.
+- **[`src/controllers/ZenFocusController.js`](../src/controllers/ZenFocusController.js)**
+  - **What it does:** Manages active-typing peripheral dimming (`#app.zen-active`), 1-second inactivity wake, and mouse wind-up threshold detection so accidental desk bumps don't break focus.
+- **[`src/controllers/RecapController.js`](../src/controllers/RecapController.js)**
+  - **What it does:** Orchestrates Flow State and Classic Mode recap views, 7-second AFK auto-crossfade, window resize re-rendering, and fallback timeline synthesis for legacy Classic history entries.
 - **[`src/controllers/GameController.js`](../src/controllers/GameController.js)**
-  - **What it does:** The central orchestrator that coordinates all Models, Views, and Services, manages modifier snapshots, Zen Focus mouse wind-up wake, the 7-second AFK Flow Recap crossfade timer, and persistence via `StorageService`.
+  - **What it does:** The central orchestrator that coordinates all Models, Views, sub-controllers, and Services, manages modifier snapshots, physics/decay loops, and persistence via `StorageService`.
 - **[`src/template.html`](../src/template.html)**
   - **What it does:** Master HTML5 shell with `/* __TYPEFLOW_CSS__ */` and `/* __TYPEFLOW_JS__ */` injection points consumed by `build.py`.
 - **[`src/bootstrap.js`](../src/bootstrap.js)**

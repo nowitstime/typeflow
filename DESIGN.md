@@ -333,9 +333,12 @@ typeflow/
 │   │   ├── NestView.js               # 3-slot Egg Nest, incubation progress, & Flow Recap pill rendering
 │   │   ├── HUDView.js                # Header capsule, Mods popover, Flow gauge, & Zen Focus dimmer
 │   │   ├── ChartView.js              # HTML5 Canvas WPM timeline chart & interactive hover tooltip
+│   │   ├── LexiconView.js            # 1,000-word Lexicon Compendium grid, filters, search, & Word Inspector modal
 │   │   └── ModalView.js              # 7-tab Command Drawer (Profile, Armory, Trophies, Records, Lexicon, Motor, Config)
 │   └── controllers/
 │       ├── KeyboardController.js     # Hardware keystroke normalization, shortcuts (`Tab`, `Esc`, `;;`), & mobile input
+│       ├── ZenFocusController.js     # Active-typing peripheral dimmer & mouse wind-up wake state machine
+│       ├── RecapController.js        # Flow & Classic performance recap orchestration & 7s AFK crossfade
 │       └── GameController.js         # Central coordinator binding models, views, services, & animation loops
 ├── tests/                            # 11 headless Node.js + JSDOM unit & integration test suites
 ├── wiki/                             # Multi-page technical & design encyclopedia

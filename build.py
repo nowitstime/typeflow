@@ -63,8 +63,11 @@ def generate_bundle():
         "src/views/NestView.js",
         "src/views/HUDView.js",
         "src/views/ChartView.js",
+        "src/views/LexiconView.js",
         "src/views/ModalView.js",
         "src/controllers/KeyboardController.js",
+        "src/controllers/ZenFocusController.js",
+        "src/controllers/RecapController.js",
         "src/controllers/GameController.js",
         "src/bootstrap.js"
     ]
